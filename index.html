@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>SmartChef</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1150px;
+      background: #f6f5ed;
+      color: #173e31;
+      font: 16px/1.5 system-ui;
+      padding: 3%;
+    }
+    header,
+    article {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 325px 1fr;
+      gap: 24px;
+    }
+    form,
+    section,
+    article {
+      background: white;
+      border-radius: 20px;
+      padding: 22px;
+      margin-bottom: 12px;
+    }
+    section {
+      background: #164838;
+      color: white;
+    }
+    h1,
+    h2,
+    h3 {
+      margin: 0 0 10px;
+    }
+    small {
+      display: block;
+      opacity: 0.82;
+    }
+    input,
+    select,
+    button {
+      font: inherit;
+      padding: 8px;
+      border-radius: 9px;
+      border: 1px solid #ccd6ca;
+      max-width: 100%;
+      background: white;
+      color: inherit;
+    }
+    form input[type="number"],
+    form select {
+      width: 49%;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      align-items: center;
+    }
+    button {
+      background: #ae3920;
+      color: white;
+      border: 0;
+      cursor: pointer;
+      padding: 11px 15px;
+    }
+    form button,
+    progress {
+      width: 100%;
+      accent-color: #e79a42;
+    }
+    details {
+      margin: 14px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    progress {
+      height: 21px;
+    }
+    strong {
+      font-size: 32px;
+    }
+    article div {
+      min-width: 0;
+    }
+    article select {
+      font-weight: bold;
+      margin: 6px 0;
+    }
+    header {
+      margin-bottom: 18px;
+    }
+    #error {
+      color: #a22;
+    }
+    @media (max-width: 750px) {
+      main {
+        display: block;
+      }
+      article {
+        flex-wrap: wrap;
+      }
+    }
+  </style>
+  <header>
+    <h1>SmartChef</h1>
+    <small>EE 471 / LOCAL DEMO</small>
+  </header>
+  <main>
+    <form id="profile">
+      <h2>Your profile</h2>
+      <div id="fields"></div>
+      <button>Update suggestions</button>
+      <p id="error" role="alert"></p>
+      <small
+        >Sample nutrition values for a classroom demo. Not for medical or
+        allergy decisions.</small
+      >
+    </form>
+    <div>
+      <section id="summary"></section>
+      <h2>Today's menu</h2>
+      <div id="menu"></div>
+    </div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let state;
+    async function update(body) {
+      try {
+        const response = await fetch(
+          "/api/day",
+          body
+            ? {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+              }
+            : {},
+        );
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error);
+        state = data;
+        $("error").textContent = "";
+        const p = data.profile;
+        if (!body || body.profile) {
+          $("fields").innerHTML =
+            Object.entries({
+              age: "Age",
+              height: "Height (cm)",
+              weight: "Weight (kg)",
+              sex: ["M", "F"],
+              activity: ["Low", "Light", "Active"],
+              diet: ["All", "Vegetarian", "Vegan"],
+            })
+              .map(
+                ([k, v]) =>
+                  "<label>" +
+                  (typeof v === "string"
+                    ? v +
+                      "<input required type=number step=any name=" +
+                      k +
+                      " value=" +
+                      p[k] +
+                      ">"
+                    : k +
+                      "<select name=" +
+                      k +
+                      ">" +
+                      v
+                        .map(
+                          (t) =>
+                            "<option " +
+                            (p[k] === t ? "selected" : "") +
+                            ">" +
+                            t +
+                            "</option>",
+                        )
+                        .join("") +
+                      "</select>") +
+                  "</label>",
+              )
+              .join("") +
+            ["fridge", "avoid"]
+              .map(
+                (k) =>
+                  "<details><summary>" +
+                  (k === "fridge" ? "In my fridge" : "Exclude ingredients") +
+                  " (" +
+                  p[k].length +
+                  ")</summary>" +
+                  data.foods
+                    .map(
+                      (f) =>
+                        "<label>" +
+                        f +
+                        "<input type=checkbox name=" +
+                        k +
+                        " value=" +
+                        f +
+                        " " +
+                        (p[k].includes(f) ? "checked" : "") +
+                        "></label>",
+                    )
+                    .join("") +
+                  "</details>",
+              )
+              .join("");
+        }
+        $("menu").innerHTML = "";
+        for (const slot of ["Breakfast", "Lunch", "Dinner", "Snack"]) {
+          const rows = data.options[slot],
+            active = data.log[slot] || data.plan[slot];
+          let card = document.createElement("article");
+          $("menu").append(card);
+          if (!active) {
+            card.textContent = slot + " · No matching recipe";
+            continue;
+          }
+          card.innerHTML =
+            "<div><small>" +
+            slot +
+            '</small><select aria-label="' +
+            slot +
+            '"></select><div class="info"></div></div><button>' +
+            (data.log[slot] ? "Undo" : "Log meal") +
+            "</button>";
+          let sel = card.querySelector("select");
+          for (const m of data.log[slot] ? [active] : rows)
+            sel.add(new Option(m.name, m.name));
+          sel.value = active.name;
+          sel.disabled = !!data.log[slot];
+          sel.onchange = () => {
+            let m = data.log[slot] || rows.find((x) => x.name === sel.value);
+            card.dataset.kcal = m.kcal;
+            card.querySelector(".info").innerHTML =
+              m.kcal +
+              " kcal · " +
+              m.macros[0] +
+              " g protein · " +
+              m.minutes +
+              " min<small>" +
+              (data.log[slot]
+                ? "Logged"
+                : m.score +
+                  " / 100 match · " +
+                  (m.missing.length
+                    ? "Missing " + m.missing.join(", ")
+                    : "All ingredients available")) +
+              "</small><small>" +
+              Object.entries(m.grams)
+                .map(([k, v]) => v + " g " + k)
+                .join(", ") +
+              "</small>";
+            totals();
+          };
+          card.querySelector("button").onclick = () =>
+            update({ slot, name: data.log[slot] ? null : sel.value });
+          sel.onchange();
+        }
+        totals();
+      } catch (e) {
+        $("error").textContent = e.message;
+      }
+    }
+    function totals() {
+      let meals = Object.values(state.log),
+        used = meals.reduce((n, m) => n + m.kcal, 0),
+        planned = Array.from(document.querySelectorAll("article")).reduce(
+          (a, b) => a + Number(b.dataset.kcal || 0),
+          0,
+        );
+      $("summary").innerHTML =
+        "<small>Consumed / estimated maintenance</small><strong>" +
+        used +
+        " / " +
+        state.target +
+        ' kcal</strong><progress value="' +
+        used +
+        '" max="' +
+        state.target +
+        '"></progress>' +
+        ["Protein", "Carbs", "Fat"]
+          .map(
+            (k, i) =>
+              k +
+              " " +
+              meals.reduce((a, m) => a + m.macros[i], 0).toFixed(1) +
+              " g",
+          )
+          .join(" · ") +
+        "<p>Menu total " +
+        planned +
+        " kcal · Resting estimate " +
+        state.rest +
+        " kcal</p><small>Unlogged swaps reset when the menu refreshes.</small>";
+    }
+    $("profile").onsubmit = (e) => {
+      e.preventDefault();
+      let f = new FormData(e.target),
+        p = Object.fromEntries(f);
+      for (let k of ["age", "height", "weight"]) p[k] = Number(p[k]);
+      for (let k of ["fridge", "avoid"]) p[k] = f.getAll(k);
+      update({ profile: p });
+    };
+    update();
+  </script>
+</html>

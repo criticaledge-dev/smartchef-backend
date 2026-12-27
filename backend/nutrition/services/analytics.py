@@ -91,6 +91,10 @@ def goal_points(user, start, end):
 
 
 def chart(user, start, end, metric, aggregation):
+    if metric == "water_intake_ml":
+        from .hydration import water_chart
+
+        return water_chart(user, start, end, aggregation)
     if metric == "weight":
         unit = "kg"
         points = ((day, kg) for day, kg, _ in daily_weights(weights(user, start, end)))

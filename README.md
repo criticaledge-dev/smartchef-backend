@@ -490,3 +490,75 @@ profil kaydedilebilir ancak snapshot oluşturulmaz. Sonraki adımlar başarısı
 ilgili sonuç null kalır ve nedeni `warnings` içinde bulunur.
 
 [İlerleme, eğilim yöntemi ve tahmin sınırları](docs/scientific-references.md#kilo-eğilimi)
+
+## İçme suyu takibi ve ek besin referansları
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py migrate --check
+docker compose exec api python manage.py makemigrations --check --dry-run
+docker compose exec api python manage.py test nutrition.test_hydration
+```
+
+Aşağıdaki yollar `/api/v1/nutrition/` altındadır. Her istek için
+`Authorization: Bearer <access>` kullanın. Su takibi fiziksel profil gerektirmez.
+
+### Su ayarları ve kayıtlar
+
+- `GET hydration/settings/` başlangıçta `tracking_enabled=true` ve
+  `daily_water_goal_ml=null` döndürür. Hızlı ekleme seçenekleri `quick_add_ml`
+  alanında 100, 200, 250, 330, 500, 750 ve 1000 ml olarak sunulur.
+- `PATCH hydration/settings/` ile örneğin `{"daily_water_goal_ml":2500}`
+  gönderin. Hedefi kaldırmak için `null` kullanın. Aynı yerel günün son seçimi
+  o gün ve sonraki günlere uygulanır. Önceki günlerin hedefleri korunur.
+  `{"tracking_enabled":false}` yeni kayıt eklemeyi durdurur. Geçmişe erişim,
+  düzeltme ve silme işlemleri kullanılabilir.
+- `POST hydration/entries/` tek bir tüketim kaydeder. Özel miktarlar dahil
+  kayıt başına 1–3000 tam ml kabul edilir. Bu ürün kuralı bir tüketim önerisi
+  değildir. `consumed_at` verilmezse sunucu saati kullanılır. Gelecek zaman
+  reddedilir. Saat dilimi farkını içeren ISO 8601 zaman damgaları tercih edin.
+
+```json
+{"amount_ml":330,"client_request_id":"mobile-example-001","consumed_at":"2026-01-01T12:30:00+03:00"}
+```
+
+İlk istekte 201 döner. Her yeni tüketim için farklı bir `client_request_id`
+üretin. Ağ hatasında aynı anahtar ve gövdeyle tekrar gönderirseniz mevcut
+kayıt 200 ile döner. Aynı kullanıcı için kayıt mevcutken farklı değerlerle
+anahtarın tekrar kullanılması 409 döndürür. Anahtar isteğe bağlıdır.
+
+- `GET hydration/entries/?date=2026-01-01` kayıtları en yeniden eskiye listeler.
+- `PATCH hydration/entries/<uuid>/` miktarı veya zamanı düzeltir.
+  `DELETE hydration/entries/<uuid>/` kaydı kaldırır ve 204 döner.
+- `GET hydration/daily/?date=2026-01-01` günlük toplamı, o tarihte geçerli
+  hedefi, kalan ve aşan miktarı, ham ve %100 ile sınırlı ilerlemeyi döndürür.
+  Kayıtsız günün toplamı ve hedefi olmayan günün ilerlemesi `null` olur.
+- `GET hydration/history/?range=30&aggregation=weekly` dönem toplamlarını
+  ve seçimin tamamına ait `summary` alanını döndürür. Kayıt ve geçmiş listeleri
+  `page`, `page_size`, `date` veya önceki bölümdeki tarih aralıklarını destekler.
+- `GET analytics/charts/?metric=water_intake_ml&aggregation=monthly&range=365`
+  grafik verisini döndürür. Geçmişte ve grafikte `daily`, `weekly`, `monthly`
+  desteklenir. Haftalar pazartesi başlar. Tarihler Django'nun etkin saat
+  diliminde değerlendirilir.
+
+`daily_average_ml` toplam kayıtlı miktarın `recorded_days` sayısına bölümüdür.
+`calendar_days` kapsanan takvim günlerini belirtir. Açık uçlu sorgularda
+eksik başlangıç veya bitiş yerine ilk veya son kayıt günü kullanılır.
+`days_with_goal` hedefi ve ölçümü olan günleri, `days_goal_reached` bunlar
+içinde hedefine ulaşan günleri sayar. Kayıtsız günler sıfır kabul edilmez.
+
+### Ek besin referansları
+
+`GET nutrients/targets/?date=2026-01-01` ve `GET nutrients/summary/` günlük
+planın profil ve diyet kontrollerini kullanır. Tarih verilmemişse bugün seçilir.
+Her iki uç da `adjusted_calories` ve altı besin için `nutrients` döndürür.
+Özet ayrıca `tracking_available`, `consumed`, `remaining` ve `status` bilgilerini içerir.
+
+Yemek kaydı bağlanana kadar takip kullanılamaz ve tüketim ile kalan değerler
+`null` kalır. İleride `NutrientProvider.daily_totals(user_id, day)` yalnızca
+eksiksiz günlük toplamları Decimal olarak sağlamalıdır. Bir öğünün sodyum bilgisi
+eksikse o günün sodyumu `null` ve durumu `unknown` kalır. Diğer eksiksiz
+besinler bağımsız değerlendirilir. Bilinen sıfır, eksik veri anlamına gelmez.
+
+[Su ve besin referansları ile karşılaştırma kuralları](docs/scientific-references.md#su-ve-ek-besinler)

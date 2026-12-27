@@ -257,3 +257,52 @@ ilerideyse tarih verilmez.
 Doğrusal yöntem, eşikler, gün seçimi ve gösterim kuralları SmartChef ürün
 kararlarıdır. Geçmiş eğilimin süreceği garanti edilemez. Gösterilen tarih
 tıbbi bir öngörü veya kişisel kilo değişimi önerisi değildir.
+
+## Su ve ek besinler
+
+[EFSA Panel on Dietetic Products, Nutrition, and Allergies (2010), Scientific
+Opinion on Dietary Reference Values for water](https://doi.org/10.2903/j.efsa.2010.1459),
+*EFSA Journal* 8(3), 1459, `efsa-water-2010`. Toplam su, içme suyunun yanı sıra
+diğer içeceklerden ve yiyeceklerden gelen suyu içerir. Referansın sıcaklık
+ve fiziksel aktivite koşulları vardır. SmartChef yalnızca girilen içme suyu
+miktarlarını toplar ve EFSA değerinden kişisel hedef üretmez.
+
+Kullanıcının günlük hedefi H ve kayıtlı su toplamı T ise ham yüzde 100 × T / H,
+kalan miktar max(0, H − T), aşım max(0, T − H) şeklinde hesaplanır. Gösterilen
+yüzde en fazla 100 olur. Örneğin 2500 ml hedef ve 1330 ml kayıt %53,2 ve
+1170 ml kalan miktar verir. 2000 ml hedef ve 2250 ml kayıtta ham oran %112,5,
+gösterim %100 ve aşım 250 ml olur. Bunlar uygulama örnekleridir.
+
+### Yetişkin besin referansları
+
+[WHO, Healthy diet (26 Ocak 2026)](https://www.who.int/news-room/fact-sheets/detail/healthy-diet)
+lif, sodyum, doymuş yağ ve serbest şeker referanslarını destekler.
+[FDA, Added Sugars on the Nutrition Facts Label](https://www.fda.gov/food/nutrition-facts-label/added-sugars-nutrition-facts-label)
+ilave ve toplam şeker ayrımını ve ilave şeker için enerji payını açıklar.
+FDA sayfasının ilk yayın yılı doğrulanamadığından boş bırakıldı.
+
+`additional-nutrients-1.0` sürümünde E, seçilen günün spor veya dinlenme
+dağılımından sonraki planlanan kişisel enerjisidir (kcal/gün). Yüzdeye dayalı
+sınırlar için planlanan enerjinin kullanılması SmartChef varsayımıdır.
+Gram dönüşümleri [USDA FNIC](https://www.nal.usda.gov/programs/fnic)
+katsayılarını kullanır. Kişi sayısı bu sonuçları değiştirmez.
+
+| Günlük değer | Karşılaştırma | Referans | Kaynak kodu |
+|---|---|---|---|
+| Gıdalardaki doğal lif | minimum | ≥ 25 g | who-healthy-diet |
+| Sodyum | strict_maximum | < 2000 mg | who-healthy-diet |
+| Doymuş yağ | maximum | ≤ E × 0,10 / 9 g | who-healthy-diet |
+| Serbest şeker | strict_maximum | < E × 0,10 / 4 g | who-healthy-diet |
+| İlave şeker | strict_maximum | < E × 0,10 / 4 g | fda-added-sugars |
+| Toplam şeker | informational | Sınır atanmaz | fda-added-sugars |
+
+2400 kcal için doymuş yağ sınırı 26,666… g, serbest ve ilave şekerin her
+birinin sınırı 60 g olur. 1800 kcal için karşılıkları 20 g ve 45 g'dır.
+Karşılaştırma gösterimden önce Decimal ile yapılır. Doymuş yağda eşitlik
+kabul edilirken katı üst sınırlarda eşitlik sınırın altında sayılmaz.
+Üst sınıra kalan fark, tüketilmesi gereken miktar olarak yorumlanmamalıdır.
+
+Sodyum miktarı tuz miktarından farklıdır. Serbest şeker tanımı bal ve meyve
+sularında doğal olarak bulunan şekerleri de kapsar. Toplam şeker doğal ve
+ilave şekerleri içerir. Üç kavram örtüşebildiği için değerler toplanmaz,
+eşitlenmez ve biri diğerinden türetilmez. Eksik bilgi bilinmeyen olarak kalır.

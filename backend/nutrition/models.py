@@ -161,3 +161,50 @@ class GoalPeriod(models.Model):
                 name="valid_goal_period",
             ),
         ]
+
+
+MAX_WATER_ENTRY_ML = 3000
+
+
+class HydrationSettings(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    tracking_enabled = models.BooleanField(default=True)
+    daily_water_goal_ml = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(daily_water_goal_ml__gt=0), name="positive_water_goal"),
+        ]
+
+
+class WaterGoalVersion(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    effective_date = models.DateField()
+    daily_water_goal_ml = models.PositiveIntegerField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "effective_date"], name="one_water_goal_per_day"),
+            models.CheckConstraint(condition=models.Q(daily_water_goal_ml__gt=0), name="positive_versioned_goal"),
+        ]
+
+
+class WaterIntake(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    amount_ml = models.PositiveIntegerField(validators=[MinValueValidator(1), MaxValueValidator(MAX_WATER_ENTRY_ML)])
+    consumed_at = models.DateTimeField(default=timezone.now)
+    client_request_id = models.CharField(max_length=128, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-consumed_at", "-id"]
+        indexes = [models.Index(fields=["user", "-consumed_at", "-id"])]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "client_request_id"], name="unique_water_request"),
+            models.CheckConstraint(condition=models.Q(amount_ml__range=(1, MAX_WATER_ENTRY_ML)),
+                                   name="valid_water_intake"),
+        ]

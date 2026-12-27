@@ -95,24 +95,29 @@ def requested_date(params):
         raise ValidationError({"date": "Invalid calendar date."}) from None
 
 
+def plan_for(user, selected):
+    monday = selected - timedelta(days=selected.weekday())
+    if monday > date.max - timedelta(days=6):
+        raise ValidationError({"date": "Week exceeds the supported date range."})
+    profile = profile_for(user)
+    settings = settings_for(user)
+    layout, weights = layout_for(profile)
+    preferences = DietaryPreferences.objects.filter(user=user).first()
+    dietary = split_preferences(preferences) if preferences else None
+    try:
+        target = calculate_target(profile, settings)
+        week = build_week(monday, target, settings, dietary, layout, weights, training_for(user))
+    except ValueError as error:
+        raise ValidationError({"detail": str(error)}) from None
+    return week
+
+
 class PlanView(APIView):
     weekly = False
 
     def get(self, request):
         selected = requested_date(request.query_params)
-        monday = selected - timedelta(days=selected.weekday())
-        if monday > date.max - timedelta(days=6):
-            raise ValidationError({"date": "Week exceeds the supported date range."})
-        profile = profile_for(request.user)
-        settings = settings_for(request.user)
-        layout, weights = layout_for(profile)
-        preferences = DietaryPreferences.objects.filter(user=request.user).first()
-        dietary = split_preferences(preferences) if preferences else None
-        try:
-            target = calculate_target(profile, settings)
-            week = build_week(monday, target, settings, dietary, layout, weights, training_for(request.user))
-        except ValueError as error:
-            raise ValidationError({"detail": str(error)}) from None
+        week = plan_for(request.user, selected)
         return Response(week if self.weekly else week["days"][selected.weekday()])
 
 

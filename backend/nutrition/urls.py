@@ -1,8 +1,15 @@
 from django.urls import path
 
-from . import history_views, plan_views, views
+from . import history_views, hydration_views, plan_views, views
 
 urlpatterns = [
+    path("hydration/settings/", hydration_views.HydrationSettingsView.as_view(), name="hydration-settings"),
+    path("hydration/entries/", hydration_views.EntryList.as_view(), name="water-entries"),
+    path("hydration/entries/<uuid:pk>/", hydration_views.EntryDetail.as_view(), name="water-entry"),
+    path("hydration/daily/", hydration_views.WaterDaily.as_view(), name="water-daily"),
+    path("hydration/history/", hydration_views.WaterHistory.as_view(), name="water-history"),
+    path("nutrients/targets/", hydration_views.NutrientsView.as_view(), name="nutrient-targets"),
+    path("nutrients/summary/", hydration_views.NutrientsView.as_view(summary=True), name="nutrient-summary"),
     path("history/", history_views.HistoryList.as_view(), name="nutrition-history"),
     path("history/snapshot/", history_views.ManualSnapshot.as_view(), name="nutrition-snapshot"),
     path("history/<uuid:pk>/", history_views.HistoryDetail.as_view(), name="nutrition-history-detail"),

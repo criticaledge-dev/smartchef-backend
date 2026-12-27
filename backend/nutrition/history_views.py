@@ -42,7 +42,7 @@ class DateRange(serializers.Serializer):
 
 
 class ChartParams(DateRange):
-    metric = serializers.ChoiceField(choices=["weight", "goal_progress", *METRICS])
+    metric = serializers.ChoiceField(choices=["weight", "goal_progress", "water_intake_ml", *METRICS])
     aggregation = serializers.ChoiceField(choices=["daily", "weekly", "monthly"], default="daily")
 
 

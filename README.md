@@ -292,3 +292,32 @@ Saatler konuma göre kesin artmalıdır. Hatalı istek mevcut programı korur.
 Program varken öğün sayısını değiştirmek 400 döner. Önce `PUT meal-schedule/`
 ile açıkça `[]` gönderin, ardından profili güncelleyip yeni programı kaydedin.
 Kişi sayısı için profildeki `default_servings` kullanılır.
+
+## Enerji hesaplama ve bilimsel kaynaklar
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py check
+docker compose exec api python manage.py test nutrition
+```
+
+`/api/v1/nutrition/` altındaki kişisel isteklerde `Authorization: Bearer <access>`
+başlığı gerekir. Fiziksel profil oluşturduktan sonra `GET energy/` her istekte
+güncel verilerle dinlenme harcamasını, iki günlük tahmini, seçilen sonucu ve
+yöntemlerin mutlak farkını kcal/gün cinsinden döndürür. Profil yoksa 404,
+hesaplama için uygun değilse 400 döner.
+
+`GET settings/` kayıt oluşturmadan varsayılan `dri_2023` yöntemini veya kayıtlı
+tercihi gösterir. `PATCH settings/` için
+`{"preferred_energy_method":"mifflin_activity"}` gönderin. Varsayılana dönmek
+için aynı alanı `dri_2023` olarak ayarlayın.
+
+`GET methods/`, `GET references/` ve `GET references/<slug>/` herkese açık ve
+salt okunurdur. Örneğin `GET /api/v1/nutrition/references/mifflin-1990/`
+dinlenme enerjisi denkleminin kaynağını gösterir. Yeni bilimsel hesaplamalarda
+aynı kaynak ve formül sürümleme sistemini kullanın.
+
+Standart yetişkin tahminleri gebelik ve emzirme için uygun değildir. Uygulama
+bu durumları otomatik saptamaz. [Denklemler, örnekler ve kullanım sınırları](docs/scientific-references.md)
+bilimsel kaynaklarla SmartChef varsayımlarını ayrı ayrı açıklar.

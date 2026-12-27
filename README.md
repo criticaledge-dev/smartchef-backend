@@ -109,3 +109,51 @@ Parolaları ve tokenları loglara veya Git'e eklemeyin.
 docker compose exec api pip --no-cache-dir check
 docker compose exec api python manage.py test accounts
 ```
+
+## Kullanıcı profili ve kilo geçmişi
+
+Yukarıdaki Docker kurulumuyla API imajını yeniden oluşturun ve `migrate` çalıştırın.
+Profil oluşturmak kayıt veya giriş için zorunlu değildir. Aşağıdaki tüm istekler
+`Authorization: Bearer <access>` başlığını gerektirir. Kullanıcı JWT ile belirlenir.
+Gövdeye `user` veya `user_id` eklemeyin.
+
+**POST /api/v1/profile/** için örnek JSON gövdesi
+
+```json
+{
+  "birth_date": "2000-06-15",
+  "height_cm": "175.50",
+  "current_weight_kg": "75.00",
+  "target_weight_kg": null,
+  "sex": "unspecified",
+  "activity_level": "moderate",
+  "goal": "maintain",
+  "meals_per_day": 3,
+  "default_servings": 1
+}
+```
+
+İlk kayıt 201, ikinci kayıt veya geçersiz veri 400 döner. Doğum tarihi gelecekte
+olamaz. Boy ve kilolar pozitif olmalıdır. Hedef kilo isteğe bağlıdır.
+
+- `sex` için `male`, `female` veya `unspecified` kullanın.
+- `activity_level` için `sedentary`, `light`, `moderate`, `active` veya `very_active` kullanın.
+- `goal` için `lose_weight`, `maintain`, `gain_weight` veya `build_muscle` kullanın.
+- `meals_per_day` 2–6 aralığındadır. Varsayılan değer 3'tür.
+- `default_servings` yemek hazırlanan kişi sayısıdır. 1–20 aralığındadır ve
+  varsayılan değer 1'dir. Kişisel kalori hedeflerini değiştirmez.
+
+**GET /api/v1/profile/** oturum sahibinin profilini döndürür. Profil yanıtlarında
+`age` doğum tarihinden hesaplanır. `created_at` ve `updated_at` salt okunurdur.
+
+**PATCH /api/v1/profile/** ile yalnızca değişen alanları gönderin.
+Örneğin `{"current_weight_kg":"74.25","default_servings":2}` diğer alanları korur.
+Hedef kiloyu kaldırmak için `{"target_weight_kg":null}` gönderin.
+GET ve PATCH başarılıysa 200, profil henüz oluşturulmamışsa 404 döner.
+
+**GET /api/v1/profile/weight-history/** en yeni kayıt başta olacak şekilde
+`weight_kg`, `recorded_at` ve `created_at` alanlarını içeren bir liste döndürür.
+İlk profil kaydı ve her kilo değişikliği geçmişe eklenir. Aynı kilonun tekrar
+gönderilmesi yeni kayıt oluşturmaz. Profil ve geçmiş aynı işlemde kaydedilir.
+
+Profil testlerini `docker compose exec api python manage.py test profiles` ile çalıştırın.

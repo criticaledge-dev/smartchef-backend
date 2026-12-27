@@ -12,6 +12,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 INSTALLED_APPS = [
     "django.contrib.auth",
     "accounts",
+    "profiles",
     "rest_framework_simplejwt.token_blacklist",
     "django.contrib.contenttypes",
     "rest_framework",

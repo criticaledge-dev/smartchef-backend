@@ -90,3 +90,83 @@ migration'ı ile ekleyin. Doğrulanamayan alanları boş bırakın. Sonuçların
 `reference_slugs` alanında ilgili kayıtları ayrı ayrı belirtin. Yöntem veya
 varsayım değiştiğinde `formula_version` değerini, bu belgeyi ve bağımsız örnek
 testlerini birlikte güncelleyin.
+
+## Günlük kalori hedefi (`calorie-target-1.0`)
+
+E, `energy-1.0` servisinin seçtiği günlük enerji tahminidir. Otomatik hedef
+T = E × (1 + r) olarak hesaplanır. Aşağıdaki oranlar SmartChef ürün tercihleridir.
+Kaynaklar her kullanıcı için bu yüzdelerin uygun olduğunu göstermez.
+
+| Hedef | r | E = 2500 kcal/gün için T | Otomatik makro profili |
+|---|---:|---:|---|
+| lose_weight | −%10 | 2250 | balanced |
+| maintain | %0 | 2500 | balanced |
+| gain_weight | +%10 | 2750 | balanced |
+| build_muscle | +%5 | 2625 | high_protein |
+
+Manuel modda T doğrudan kullanıcının girdiği günlük değerdir. İki modda da
+`adjustment_kcal` = T − E. Manuel moddaki yüzde fark 100 × (T − E) / E
+ile açıklanır. Otomatik hesaplanan sonuçlar veritabanına yazılmaz.
+
+### Kaynakların kapsamı ve ürün kontrolleri
+
+- [NICE NG246, Overweight and obesity management (2025)](https://www.nice.org.uk/guidance/ng246)
+  ve [öneri 1.16.8](https://www.nice.org.uk/guidance/ng246/resources/overweight-and-obesity-management-pdf-66143959958725#page=76)
+  düşük enerjili diyetlerde (800–1200 kcal/gün) uzman desteği ve kapsamlı bir
+  yaklaşım öngörür. SmartChef, kendi kapsamı gereği günlük 1200,01–6000 kcal
+  dışındaki hedefleri reddeder. Bu aralık içinde kalmak güvenlik garantisi vermez.
+- [NHS, Healthy ways to gain weight](https://www.nhs.uk/live-well/healthy-weight/managing-your-weight/healthy-ways-to-gain-weight/)
+  yetişkinlerde kademeli kilo alımını ele alır. NHS sayfasındaki son inceleme
+  tarihi ilk yayın yılı olarak kaydedilmedi.
+- [Slater GJ, Dieter BP, Marsh DJ, Helms ER, Shaw G, Iraki J (2019)](https://doi.org/10.3389/fnut.2019.00131),
+  *Frontiers in Nutrition* 6:131. Direnç antrenmanı bağlamında kas gelişimi için
+  ideal enerji fazlası belirsizdir. +%5 oranı bu derlemenin bulgusu değildir.
+
+SmartChef otomatik kilo değişimini 19–78 yaşla sınırlar. Kilo verme modunda
+mevcut ağırlık / boy² (kg/m²) 18,5 veya altındaysa ya da girilmiş hedefin
+karşılığı 18,5'in altındaysa otomatik hedef üretilmez. [NICE yetişkin
+sınıflandırmasındaki](https://www.nice.org.uk/guidance/ng246/resources/overweight-and-obesity-management-pdf-66143959958725#page=36)
+referans değerin bu şekilde kullanılması bir ürün seçimidir. Kişinin tıbbi
+durumunu veya vücut bileşimini değerlendirmez. Kilo değişimi yönüyle çelişen
+hedef kilo otomatik hesaplamayı durdurur. Koruma ve manuel modda uyarı verilir.
+Gebelik, emzirme ve özel tıbbi durumlar kapsam dışıdır. Profil bu bilgileri
+toplamaz ve durumları kendiliğinden saptayamaz. Sonuçlar tıbbi öneri değildir.
+
+## Makro dağılımları (`macros-1.0`)
+
+[USDA National Agricultural Library, FNIC](https://www.nal.usda.gov/programs/fnic)
+genel enerji dönüşümleri için protein ve karbonhidratta 4, yağda 9 kcal/g
+verir. Her makronun günlük gramı T × yüzde / 100 / dönüşüm katsayısıdır.
+Ters hesaplama 4P + 4K + 9Y ile yapılır. P, K ve Y sırasıyla günlük protein,
+karbonhidrat ve yağ gramlarıdır.
+
+| SmartChef profili | Protein | Karbonhidrat | Yağ |
+|---|---:|---:|---:|
+| balanced | %20 | %50 | %30 |
+| high_protein | %30 | %45 | %25 |
+| low_fat | %25 | %55 | %20 |
+| high_carb | %20 | %60 | %20 |
+
+2400 kcal için balanced dağılımı 120, 300 ve 80 g verir. high_protein aynı
+enerjide 180, 270 ve 66,666… g verir. API son değeri 66,67 g gösterir.
+Hesaplamalar Decimal ile yapılır. Enerji yeniden hesaplanırken gösterim
+yuvarlaması uygulanmaz. Manuel 150, 250 ve 80 g toplam 2320 kcal eder.
+Manuel gramların yüzdeleri makrolardan bulunan toplam enerjiye göre hesaplanır.
+Enerji farkı bu toplamdan T çıkarılarak bulunur. Üç gram değerinin 0,01 g
+hassasiyete yuvarlanması en fazla (4 + 4 + 9) × 0,005 = 0,085 kcal fark
+yaratabilir. SmartChef bu yüzden mutlak fark için 0,10 kcal tolerans kullanır.
+
+[Health Canada 2017 rehberi, bölüm 2.1.5](https://www.canada.ca/en/health-canada/services/food-nutrition/food-nutrition-surveillance/health-nutrition-surveys/canadian-community-health-survey-cchs/reference-guide-understanding-using-data-2015.html)
+AMDR kavramını açıklar. [Health Canada makro besin tablosunda](https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html)
+19 yaş ve üzeri için enerji payları proteinde %10–35, karbonhidratta %45–65,
+yağda %20–35 olarak verilir. Bu aralıklar uyarı amaçlıdır. Kişisel tıbbi
+güvenlik sınırı veya hazır dağılımların onayı olarak yorumlanamaz.
+NHS, FNIC ve makro besin tablosunun ilk yayın yılları doğrulanamadığı için
+boş bırakıldı. Yeni kaynaklardan yalnızca Slater makalesinde DOI doğrulandı.
+
+SmartChef, high_protein için en az %30 protein ve low_fat için en fazla %20
+yağ koşulunu kullanır. Bunlar hazır dağılımlardan türetilen uygulama kurallarıdır.
+Zorunlu koşullarla çelişen makrolar ve desteklenmeyen zorunlu ketogenic veya
+low_carb seçimleri hata döndürür. Tercih düzeyindeki uyumsuzluklar uyarı üretir.
+Makrolar tek başına diğer özel diyetlere uygunluğu doğrulayamaz. Alerjiler,
+intoleranslar ve dini kısıtlamalar kalori hesabına çarpan olarak girmez.

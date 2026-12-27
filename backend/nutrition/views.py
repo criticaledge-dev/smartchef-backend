@@ -1,10 +1,15 @@
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.contrib.auth import get_user_model
+from django.db import transaction
 from rest_framework import generics
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from profiles.models import UserProfile
+from profiles.dietary import split_preferences
+from profiles.models import DietaryPreferences, UserProfile
 
 from .models import NutritionSettings, ScientificReference
 from .serializers import ReferenceSerializer, SettingsSerializer
@@ -13,6 +18,9 @@ from .services.constants import (
     METHODS, MULTIPLIERS, REFERENCES, WARNINGS,
 )
 from .services.energy import calculate_energy
+from .services.macros import calculate_macros, macro_plan, nutrient_fields
+from .services.target_constants import AMDR, DEFAULT_PRESETS, MACRO_VERSION, NUTRIENTS, PRESETS
+from .services.targets import calculate_target
 
 
 def preferred_method(user):
@@ -38,20 +46,80 @@ class EnergyView(APIView):
         return Response(result)
 
 
+def settings_for(user):
+    return NutritionSettings.objects.filter(user=user).first() or NutritionSettings(user=user)
+
+
+def target_for(user, settings):
+    try:
+        profile = UserProfile.objects.get(user=user)
+    except UserProfile.DoesNotExist:
+        raise NotFound("Create a profile at /api/v1/profile/ first.") from None
+    try:
+        return calculate_target(profile, settings)
+    except ValueError as error:
+        raise ValidationError({"detail": str(error)}) from None
+
+
 class SettingsView(APIView):
     def get(self, request):
-        return Response({"preferred_energy_method": preferred_method(request.user)})
+        return Response(SettingsSerializer(settings_for(request.user)).data)
 
+    @transaction.atomic
     def patch(self, request):
-        serializer = SettingsSerializer(data=request.data)
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        settings = settings_for(request.user)
+        serializer = SettingsSerializer(settings, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        NutritionSettings.objects.update_or_create(user=request.user, defaults=serializer.validated_data)
+        for key, value in serializer.validated_data.items():
+            setattr(settings, key, value)
+        if settings.macro_mode == "custom_grams":
+            target = target_for(request.user, settings)
+            try:
+                calculate_macros(target["target_calories"], grams=[
+                    getattr(settings, name) for name in nutrient_fields("grams")
+                ])
+            except ValueError as error:
+                raise ValidationError({"grams": str(error)}) from None
+        settings.save()
         return Response(serializer.data)
+
+
+class TargetView(APIView):
+    def get(self, request):
+        return Response(target_for(request.user, settings_for(request.user)))
+
+
+class MacroView(APIView):
+    def get(self, request):
+        settings = settings_for(request.user)
+        target = target_for(request.user, settings)
+        dietary = DietaryPreferences.objects.filter(user=request.user).first()
+        try:
+            result = macro_plan(target, settings, split_preferences(dietary) if dietary else None)
+        except ValueError as error:
+            raise ValidationError({"detail": str(error)}) from None
+        for name in nutrient_fields("grams"):
+            result[name] = result[name].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return Response(result)
 
 
 class PublicReadOnly:
     authentication_classes = []
     permission_classes = [AllowAny]
+
+
+class PresetView(PublicReadOnly, APIView):
+    def get(self, request):
+        return Response({
+            "presets": {key: dict(zip(nutrient_fields("percentage"), values))
+                        for key, values in PRESETS.items()},
+            "automatic": DEFAULT_PRESETS,
+            "adult_amdr_percent": dict(zip(NUTRIENTS, AMDR)),
+            "formula_version": MACRO_VERSION,
+            "reference_slugs": {"amdr": ["health-canada-amdr", "health-canada-macronutrients"]},
+            "assumptions": ["Presets and automatic mappings are SmartChef choices."],
+        })
 
 
 class ReferenceList(PublicReadOnly, generics.ListAPIView):

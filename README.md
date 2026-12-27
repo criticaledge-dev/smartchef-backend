@@ -321,3 +321,44 @@ aynı kaynak ve formül sürümleme sistemini kullanın.
 Standart yetişkin tahminleri gebelik ve emzirme için uygun değildir. Uygulama
 bu durumları otomatik saptamaz. [Denklemler, örnekler ve kullanım sınırları](docs/scientific-references.md)
 bilimsel kaynaklarla SmartChef varsayımlarını ayrı ayrı açıklar.
+
+## Kalori ve makro hedefleri
+
+Mevcut Docker kurulumunda imajı güncelleyin ve migration’ları uygulayın.
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py check
+docker compose exec api python manage.py test nutrition
+```
+
+`/api/v1/nutrition/` altında herkese açık `GET macro-presets/` dört hazır
+dağılımı ve hedef eşleştirmelerini sunar. Aşağıdaki işlemler için
+`Authorization: Bearer <access>` başlığı kullanın.
+
+- `GET targets/` güncel profil ve enerji yönteminden kişisel günlük hedefi hesaplar.
+- `GET macros/` buna gramları, yüzdeleri, yeniden hesaplanan enerjiyi ve farkı ekler.
+- `GET settings/` kaydedilmiş ayarları veya varsayılanları gösterir.
+- `PATCH settings/` gönderilmeyen alanları korur. İki mod da varsayılan olarak
+  `automatic` değerini kullanır. Mod değişikliği önceki manuel değerleri silmez.
+
+Her satır ayrı bir JSON PATCH örneğidir.
+
+```jsonl
+{"calorie_mode":"manual","manual_calories":"2400.00","macro_mode":"preset","macro_preset":"high_protein"}
+{"macro_mode":"custom_percentage","protein_percentage":20,"carbohydrate_percentage":50,"fat_percentage":30}
+{"calorie_mode":"manual","manual_calories":2320,"macro_mode":"custom_grams","protein_grams":150,"carbohydrate_grams":250,"fat_grams":80}
+{"calorie_mode":"automatic","macro_mode":"automatic"}
+```
+
+İlk manuel dağılımda üç değeri birlikte gönderin. Her yüzde 0–100 arasında,
+toplam tam 100 olmalıdır. Gramlar pozitif olmalıdır. Profil değişikliğinden
+sonra kayıtlı gramlarla günlük hedef arasında 0,10 kcal’den fazla fark oluşursa
+`GET macros/` 400 döndürür. Ayarlar korunur. Yeni hedefi `GET targets/` ile
+kontrol edip gramları veya modu güncelleyin. Zorunlu diyetle çelişki de 400
+döndürür. Kişi ve öğün sayısı günlük hedefi değiştirmez.
+
+[Formüller, kaynaklar ve kapsam sınırları](docs/scientific-references.md)
+ürün varsayımlarını ve AMDR uyarılarını açıklar. Gebelik, emzirme ve özel
+tıbbi durumlar kapsam dışıdır ve profil tarafından otomatik saptanmaz.

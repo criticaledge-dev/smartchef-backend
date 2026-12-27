@@ -94,7 +94,7 @@ class NutritionAPITests(APITestCase):
         return response.json()
 
     def test_get_defaults_without_writes(self):
-        self.assertEqual(self.client.get(SETTINGS).json(), {"preferred_energy_method": "dri_2023"})
+        self.assertEqual(self.client.get(SETTINGS).json()["preferred_energy_method"], "dri_2023")
         self.assertEqual(self.client.get(ENERGY).status_code, 404)
         self.profile()
         self.assertEqual(self.energy()["selected_method"], "dri_2023")
@@ -141,7 +141,7 @@ class NutritionAPITests(APITestCase):
     def test_public_references_and_methods(self):
         self.client.credentials()
         refs = self.client.get(ROOT + "references/").json()
-        self.assertEqual({r["slug"] for r in refs}, {"mifflin-1990", "dri-2023", "health-canada-eer"})
+        self.assertTrue({"mifflin-1990", "dri-2023", "health-canada-eer"} <= {r["slug"] for r in refs})
         for ref in refs:
             url = ROOT + "references/" + ref["slug"] + "/"
             self.assertEqual(self.client.get(url).json(), ref)

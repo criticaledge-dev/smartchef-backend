@@ -95,3 +95,100 @@ class WeightHistory(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(weight_kg__gt=0), name="positive_history_weight"),
         ]
+
+
+class CatalogEntry(models.Model):
+    code = models.SlugField(primary_key=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["code"]
+
+
+class Allergy(CatalogEntry):
+    pass
+
+
+class Intolerance(CatalogEntry):
+    pass
+
+
+class ReligiousRestriction(CatalogEntry):
+    pass
+
+
+class Cuisine(CatalogEntry):
+    pass
+
+
+class DietType(models.TextChoices):
+    OMNIVORE = "omnivore"
+    VEGETARIAN = "vegetarian"
+    VEGAN = "vegan"
+    PESCATARIAN = "pescatarian"
+    FLEXITARIAN = "flexitarian"
+
+
+class DietaryPreferences(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    diet_type = models.CharField(max_length=16, choices=DietType)
+    allergies = models.ManyToManyField(Allergy, blank=True)
+    intolerances = models.ManyToManyField(Intolerance, blank=True)
+    religious_restrictions = models.ManyToManyField(ReligiousRestriction, blank=True)
+    favorite_cuisines = models.ManyToManyField(Cuisine, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(diet_type__in=DietType.values), name="valid_diet_type"),
+        ]
+
+
+class SpecialDiet(models.TextChoices):
+    KETOGENIC = "ketogenic"
+    MEDITERRANEAN = "mediterranean"
+    LOW_CARB = "low_carb"
+    HIGH_PROTEIN = "high_protein"
+    LOW_FAT = "low_fat"
+    PALEO = "paleo"
+    GLUTEN_FREE = "gluten_free"
+    DAIRY_FREE = "dairy_free"
+
+
+class DietMode(models.TextChoices):
+    STRICT = "strict"
+    PREFERRED = "preferred"
+
+
+class SpecialDietSelection(models.Model):
+    preferences = models.ForeignKey(DietaryPreferences, related_name="special_diets", on_delete=models.CASCADE)
+    code = models.CharField(max_length=24, choices=SpecialDiet)
+    mode = models.CharField(max_length=12, choices=DietMode)
+
+    class Meta:
+        ordering = ["code"]
+        constraints = [
+            models.UniqueConstraint(fields=["preferences", "code"], name="one_mode_per_diet"),
+            models.CheckConstraint(condition=models.Q(code__in=SpecialDiet.values), name="valid_special_diet"),
+            models.CheckConstraint(condition=models.Q(mode__in=DietMode.values), name="valid_diet_mode"),
+        ]
+
+
+class IngredientKind(models.TextChoices):
+    EXCLUDED = "excluded"
+    DISLIKED = "disliked"
+    FAVORITE = "favorite"
+
+
+class IngredientPreference(models.Model):
+    preferences = models.ForeignKey(DietaryPreferences, related_name="ingredient_choices", on_delete=models.CASCADE)
+    ingredient = models.ForeignKey("ingredients.Ingredient", on_delete=models.PROTECT)
+    kind = models.CharField(max_length=12, choices=IngredientKind)
+
+    class Meta:
+        ordering = ["ingredient_id"]
+        constraints = [
+            models.UniqueConstraint(fields=["preferences", "ingredient"], name="one_kind_per_ingredient"),
+            models.CheckConstraint(condition=models.Q(kind__in=IngredientKind.values), name="valid_ingredient_kind"),
+        ]

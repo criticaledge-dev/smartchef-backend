@@ -157,3 +157,69 @@ GET ve PATCH başarılıysa 200, profil henüz oluşturulmamışsa 404 döner.
 gönderilmesi yeni kayıt oluşturmaz. Profil ve geçmiş aynı işlemde kaydedilir.
 
 Profil testlerini `docker compose exec api python manage.py test profiles` ile çalıştırın.
+
+## Beslenme tercihleri ve malzeme kataloğu
+
+Repo kökünde, yukarıdaki `.env` kurulumundan sonra şu komutları çalıştırın.
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py seed_ingredients
+docker compose exec api python manage.py test profiles.test_dietary
+```
+
+Migration, seçenek kataloglarını doldurur. Seed komutu 20 örnek malzemeden yalnızca
+eksik olanları slug ile ekler. Tekrar çalıştırmak mevcut adları, ID'leri veya aktiflik
+durumunu değiştirmez. Tercihler fiziksel profilden bağımsızdır. Aşağıdaki tüm
+isteklerde `Authorization: Bearer <access>` başlığı gerekir.
+
+**GET /api/v1/profile/dietary/options/** ile `diet_types`, `special_diets`,
+`special_diet_modes`, `allergies`, `intolerances`, `religious_restrictions` ve
+`favorite_cuisines` kod dizilerini alın. Arayüz bu kodlara yerelleştirilmiş
+etiketler eşleyebilir. Alerji, intolerans, dini kısıtlama ve mutfak katalogları
+ayrı tablolardadır. Kodlar değiştirilmeden yeni seçenekler eklenebilir.
+
+**GET /api/v1/ingredients/?search=rice&page=1** aktif malzemelerin ad ve slug
+alanlarında arama yapar. Salt okunur yanıt `count`, `next`, `previous` ve
+`results` içerir. Sayfa başına en fazla 10 malzeme döner. Her kayıtta `id`,
+`name` ve `slug` bulunur. Örnekteki sayıları kendi kataloğunuzdaki ID'lerle değiştirin.
+
+**POST /api/v1/profile/dietary/** için örnek JSON
+
+```json
+{
+  "diet_type": "flexitarian",
+  "special_diets": [
+    {"code": "gluten_free", "mode": "strict"},
+    {"code": "high_protein", "mode": "preferred"}
+  ],
+  "allergies": ["peanuts", "sesame"],
+  "intolerances": ["lactose"],
+  "religious_restrictions": ["no_pork"],
+  "excluded_ingredients": [2],
+  "disliked_ingredients": [3],
+  "favorite_ingredients": [1],
+  "favorite_cuisines": ["turkish", "italian"]
+}
+```
+
+Yalnızca `diet_type` zorunludur. Başarılı kayıt 201, ikinci kayıt 400 döner.
+**GET /api/v1/profile/dietary/** oturum sahibinin tercihlerini oluşturma ve
+güncelleme zamanlarıyla döndürür. Kayıt yoksa GET ve PATCH 404 döner.
+
+**PATCH /api/v1/profile/dietary/** yalnızca gönderilen alanları değiştirir.
+Gönderilen liste eskisinin tamamının yerini alır. Boş dizi listeyi temizler.
+Örneğin `{"favorite_ingredients":[],"disliked_ingredients":[1,3]}` yukarıdaki
+favoriyi sevilmeyenlere taşır. Bir malzeme aynı anda yalnızca bir listede olabilir.
+Geçersiz, tekrarlı veya çelişkili seçimlerde istek 400 döner ve hiçbir alan değişmez.
+
+`profiles.dietary.split_preferences(preferences)` iki grup döndürür.
+`hard` zorunlu beslenme türlerini, strict diyetleri, alerjileri, intoleransları,
+dini kısıtlamaları ve hariç tutulan malzemeleri içerir. `soft` preferred diyetleri,
+sevilen ve sevilmeyen malzemeleri, favori mutfakları ve varsa flexitarian tercihini
+içerir. Flexitarian tam et yasağı getirmez. Omnivore ek kısıt oluşturmaz.
+
+**Eksik alerjen bilgisi bir tarifin güvenli olduğu anlamına gelmez.**
+İlerideki öneri motoru eksik bilgiyi güvenli kabul etmemelidir. Bu aşamada
+yalnızca tercihler saklanır ve gruplandırılır. Tıbbi güvenlik garantisi verilmez.

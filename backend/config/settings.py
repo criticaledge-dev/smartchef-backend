@@ -13,6 +13,7 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "accounts",
     "profiles",
+    "ingredients",
     "rest_framework_simplejwt.token_blacklist",
     "django.contrib.contenttypes",
     "rest_framework",

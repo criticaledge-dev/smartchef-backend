@@ -430,3 +430,63 @@ Geçersiz veya tekrarlanan tarih parametresi 400 döner. Tarih, gün seçimidir.
 Hesaplama her zaman güncel profili kullanır. Geçmiş sonuçlar kaydedilmez.
 
 [Hesaplama yöntemi ve yuvarlama kuralları](docs/scientific-references.md#haftalık-dağılım)
+
+## Hesaplama geçmişi ve hedef takibi
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py check
+docker compose exec api python manage.py test nutrition.test_history
+```
+
+Mevcut profiller için gerekirse `docker compose exec api python manage.py backfill_snapshots`
+çalıştırın. Komut yalnızca çalıştırıldığı andaki gerçek profil değerlerini kaydeder.
+Aynı girdilerle tekrar çalıştırmak yeni kayıt oluşturmaz. Eski profillerin hedef
+dönemi ilk izlenen yazma işlemi veya bu komut sırasında başlar. Daha önceki
+ölçümler kilo geçmişinde kalır. Bu ölçümlerden eski hedef başlangıcı veya geçmiş
+kalori ve makro sonuçları türetilmez.
+
+Aşağıdaki sekiz işlem `/api/v1/nutrition/` altındadır. Her biri
+`Authorization: Bearer <access>` gerektirir. GET istekleri kayıt oluşturmaz.
+
+- `GET history/` ve `GET history/<uuid>/` hesaplama anındaki girdileri,
+  sonuçları, sürümleri, uyarıları ve kaynak kodlarını döndürür. Kayıtlar salt
+  okunurdur. Başka hesaba ait UUID için 404 döner. JSON içindeki Decimal
+  değerler hassasiyeti korumak için metin olarak saklanır.
+- `POST history/snapshot/` boş gövdeyle güncel hesabı kaydeder (201).
+  Son girdiler ve sürümler aynıysa mevcut kaydı döndürür (200).
+  İstemci tarih, hesap veya sonuç gönderemez.
+- `GET progress/` son hedef dönemini ve güncel kiloya göre ilerlemeyi verir.
+  Hedef türü veya hedef kilo değiştiğinde yeni dönem açılır. Dönem başındaki
+  kilo sabit kalır. Tamamlanmış bir dönem sonraki ölçümlerle yeniden açılmaz.
+- `GET goals/history/` hedef dönemlerini başlangıç tarihine göre listeler.
+- `GET analytics/weight/?range=30` seçilen günlerdeki kilo özetini getirir.
+  `measurement_count` ham ölçümleri sayar. Diğer istatistikler her yerel günün
+  son ölçümüne dayanır. Haftalar pazartesi, aylar ayın ilk günüyle etiketlenir.
+- `GET analytics/trend/` mevcut dönemin son 90 gününü inceler. Tahmin
+  üretilemezse `estimated_goal_date` null olur ve `unavailable_reason` nedeni açıklar.
+- `GET analytics/charts/?metric=weight&aggregation=weekly&range=90` tarih sıralı
+  `data_points` döndürür. Metrikler `weight`, `goal_progress`, `estimated_energy`,
+  `calorie_target`, `protein_target`, `carbohydrate_target` ve `fat_target`.
+  `daily` günün son değerini, `weekly` ve `monthly` gözlenen günlerin ortalamasını
+  kullanır. Kilo ve ilerleme gerçek ölçümlere, enerji ve makro hedefleri günün
+  son hesaplama kaydına dayanır. Bunlar tüketim verisi değildir. Eksik günler
+  doldurulmaz.
+
+Geçmiş listeleri, kilo özeti ve grafikler için `range=7|30|90|180|365|all`
+veya `range=custom&start_date=2026-01-01&end_date=2026-01-31` kullanılabilir.
+İki sınır da dahildir. Varsayılan aralık tüm kayıtlardır. Geçmiş listelerinde
+`page` ve `page_size` (varsayılan 20, en fazla 100) desteklenir.
+Örneğin `history/?ordering=calculated_at` en eski hesaplamayı önce getirir.
+Hedef geçmişinde `ordering=-started_at` en yeni dönemi önce gösterir.
+
+Profil, beslenme tercihi ve hesaplama ayarı yazılırken API, hesaplamayı etkileyen
+girdileri ve sürümleri son kayıtla karşılaştırır. A → B → A üç ayrı kayıttır.
+Program, kişi sayısı, kimlik bilgileri ve doğum tarihi snapshot'a eklenmez.
+Tamamlanmış yaş kullanılır. `X-Calculation-Snapshot` başlığı `created`,
+`unchanged`, `partial` veya `unavailable` döndürür. Enerji hesaplanamıyorsa
+profil kaydedilebilir ancak snapshot oluşturulmaz. Sonraki adımlar başarısızsa
+ilgili sonuç null kalır ve nedeni `warnings` içinde bulunur.
+
+[İlerleme, eğilim yöntemi ve tahmin sınırları](docs/scientific-references.md#kilo-eğilimi)

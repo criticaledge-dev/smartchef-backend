@@ -4,6 +4,8 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from nutrition.services.history import history_headers
+
 from .dietary import dietary_options
 from .dietary_serializers import DietarySerializer
 from .models import DietaryPreferences
@@ -29,10 +31,11 @@ class DietaryView(APIView):
         serializer = DietarySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save(user=request.user)
-        return Response(serializer.data, status=201)
+        return Response(serializer.data, status=201, headers=history_headers(request.user, "dietary_changed"))
 
     @transaction.atomic
     def patch(self, request):
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
         try:
             preferences = DietaryPreferences.objects.select_for_update().get(user=request.user)
         except DietaryPreferences.DoesNotExist:
@@ -40,4 +43,4 @@ class DietaryView(APIView):
         serializer = DietarySerializer(preferences, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(serializer.data)
+        return Response(serializer.data, headers=history_headers(request.user, "dietary_changed"))

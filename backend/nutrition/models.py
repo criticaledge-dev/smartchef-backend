@@ -1,10 +1,12 @@
+import uuid
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
-from profiles.models import MealType
+from profiles.models import Goal, MealType
 
 from .services.constants import DEFAULT_METHOD, METHODS
 from .services.target_constants import CALORIE_MODES, MACRO_MODES, MAX_CALORIES, MIN_CALORIES, PRESETS
@@ -103,4 +105,59 @@ class TrainingDay(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["schedule", "weekday"], name="unique_training_weekday"),
             models.CheckConstraint(condition=models.Q(weekday__range=(1, 7)), name="iso_training_weekday"),
+        ]
+
+
+class CalculationSnapshot(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    calculated_at = models.DateTimeField(default=timezone.now)
+    effective_date = models.DateField(default=timezone.localdate)
+    trigger = models.CharField(max_length=32)
+    profile_snapshot = models.JSONField()
+    settings_snapshot = models.JSONField()
+    energy_result = models.JSONField()
+    calorie_target_result = models.JSONField(null=True)
+    macro_result = models.JSONField(null=True)
+    formula_versions = models.JSONField()
+    reference_slugs = models.JSONField()
+    warnings = models.JSONField()
+    schema_version = models.PositiveSmallIntegerField(default=1)
+    input_fingerprint = models.CharField(max_length=64)
+
+    class Meta:
+        ordering = ["-calculated_at", "-id"]
+        indexes = [
+            models.Index(fields=["user", "-calculated_at", "-id"]),
+            models.Index(fields=["user", "effective_date", "-calculated_at"]),
+        ]
+
+
+class GoalPeriod(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active"
+        COMPLETED = "completed"
+        REPLACED = "replaced"
+        CANCELLED = "cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    goal_type = models.CharField(max_length=16, choices=Goal)
+    starting_weight_kg = models.DecimalField(max_digits=6, decimal_places=2)
+    target_weight_kg = models.DecimalField(max_digits=6, decimal_places=2, null=True)
+    started_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=12, choices=Status, default=Status.ACTIVE)
+
+    class Meta:
+        ordering = ["-started_at", "-id"]
+        indexes = [models.Index(fields=["user", "-started_at"])]
+        constraints = [
+            models.UniqueConstraint(fields=["user"], condition=models.Q(status="active"), name="one_active_goal"),
+            models.CheckConstraint(
+                condition=models.Q(status="active", ended_at__isnull=True)
+                | models.Q(status__in=["completed", "replaced", "cancelled"], ended_at__gte=models.F("started_at"),
+                           ended_at__isnull=False),
+                name="valid_goal_period",
+            ),
         ]

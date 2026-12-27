@@ -1,8 +1,16 @@
 from django.urls import path
 
-from . import plan_views, views
+from . import history_views, plan_views, views
 
 urlpatterns = [
+    path("history/", history_views.HistoryList.as_view(), name="nutrition-history"),
+    path("history/snapshot/", history_views.ManualSnapshot.as_view(), name="nutrition-snapshot"),
+    path("history/<uuid:pk>/", history_views.HistoryDetail.as_view(), name="nutrition-history-detail"),
+    path("progress/", history_views.ProgressView.as_view(), name="nutrition-progress"),
+    path("goals/history/", history_views.GoalList.as_view(), name="nutrition-goals"),
+    path("analytics/weight/", history_views.WeightAnalytics.as_view(), name="weight-analytics"),
+    path("analytics/trend/", history_views.TrendView.as_view(), name="weight-trend"),
+    path("analytics/charts/", history_views.ChartView.as_view(), name="nutrition-charts"),
     path("meal-distribution/", plan_views.DistributionView.as_view(), name="meal-distribution"),
     path("training-schedule/", plan_views.TrainingView.as_view(), name="training-schedule"),
     path("daily-plan/", plan_views.PlanView.as_view(), name="daily-plan"),

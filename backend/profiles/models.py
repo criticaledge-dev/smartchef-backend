@@ -92,6 +92,7 @@ class WeightHistory(models.Model):
 
     class Meta:
         ordering = ["-recorded_at", "-pk"]
+        indexes = [models.Index(fields=["user", "-recorded_at", "-id"])]
         constraints = [
             models.CheckConstraint(condition=models.Q(weight_kg__gt=0), name="positive_history_weight"),
         ]

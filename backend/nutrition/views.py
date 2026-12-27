@@ -18,6 +18,7 @@ from .services.constants import (
     METHODS, MULTIPLIERS, REFERENCES, WARNINGS,
 )
 from .services.energy import calculate_energy
+from .services.history import history_headers
 from .services.macros import calculate_macros, macro_plan, nutrient_fields
 from .services.target_constants import AMDR, DEFAULT_PRESETS, MACRO_VERSION, NUTRIENTS, PRESETS
 from .services.planning import weekly_calories
@@ -103,7 +104,8 @@ class SettingsView(APIView):
             except ValueError as error:
                 raise ValidationError({"grams": str(error)}) from None
         settings.save()
-        return Response(serializer.data)
+        trigger = "method_changed" if "preferred_energy_method" in serializer.validated_data else "settings_changed"
+        return Response(serializer.data, headers=history_headers(request.user, trigger))
 
 
 class TargetView(APIView):

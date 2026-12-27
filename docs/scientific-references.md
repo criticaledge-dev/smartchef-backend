@@ -217,3 +217,43 @@ Aktivite çarpanı yeniden uygulanmaz ve egzersiz enerjisi tahmin edilmez.
 Temel hedef değişmez. Günlük makrolar aynı yüzdelerle yeniden hesaplanır.
 Sabit gram modu bu dağıtımla birlikte kullanılamaz. Mevcut enerji sınırları,
 zorunlu diyet kontrolleri ve AMDR uyarıları geçerlidir.
+
+## Kilo eğilimi
+
+[Hall KD, Sacks G, Chandramohan D, Chow CC, Wang YC, Gortmaker SL, Swinburn BA
+(2011), Quantification of the effect of energy imbalance on bodyweight](https://pubmed.ncbi.nlm.nih.gov/21872751/).
+*The Lancet* 378(9793), 826–837. [DOI 10.1016/S0140-6736(11)60812-X](https://doi.org/10.1016/S0140-6736%2811%2960812-X).
+Kaynak kodu `hall-2011`. Çalışma, enerji harcamasının zamanla uyum sağlaması
+nedeniyle kilo değişiminin doğrusal ilerlemeyebileceğini açıklar. Bu kaynak
+tahminin sınırlarını açıklar. SmartChef, Hall modelini uygulamaz ve kalori
+açığını sabit bir katsayıyla kiloya dönüştürmez.
+
+### SmartChef ilerleme kuralları
+
+Başlangıç kilosu S, güncel kilo K, hedef kilo H olsun. Kilo verme için
+100 × (S − K) / (S − H), kilo alma için 100 × (K − S) / (H − S) kullanılır.
+Ham ilerleme negatif olabilir veya 100'ü aşabilir. Gösterim 0–100 aralığında
+tutulur. Örneğin 85 kg'dan 75 kg'a giderken 81 kg %40, 87 kg ham −%20 ve
+74 kg ham %110 verir. 60 kg'dan 70 kg'a giderken 64 kg %40 eder.
+Hedef yoksa, yön çelişiyorsa veya payda sıfırsa yüzde üretilmez. Kilo
+koruma ve kas geliştirme için bu yüzde kullanılmaz. Ölçülen kilo değişimi
+tek başına kas kazanımını göstermez.
+
+### SmartChef tarih tahmini
+
+Yalnızca aktif kilo alma veya verme döneminin son 90 takvim günündeki
+ölçümler kullanılır. Aynı yerel günde birden fazla ölçüm varsa sonuncusu
+seçilir. En az 7 ölçüm günü ve ilk ölçümle son ölçüm arasında en az 21 gün
+gerekir. Ölçümsüz günler için değer eklenmez.
+
+En küçük kareler doğrusu y = a + bx için x, ilk gözlemden itibaren geçen
+takvim günü, y ise kg'dır. Haftalık eğim 7b olur. Örneğin 24 gün boyunca
+dört günde bir 0,4 kg azalan yedi gözlemde eğim −0,7 kg/haftadır.
+Hedefle kesişim (H − a) / b gün olarak bulunur ve bir sonraki tam güne
+yuvarlanır. Haftalık mutlak eğim 0,01 kg'ın altındaysa, eğilim ters yöndeyse,
+hedefe ulaşılmışsa, kesişim bugün veya daha önceyse ya da 730 günden fazla
+ilerideyse tarih verilmez.
+
+Doğrusal yöntem, eşikler, gün seçimi ve gösterim kuralları SmartChef ürün
+kararlarıdır. Geçmiş eğilimin süreceği garanti edilemez. Gösterilen tarih
+tıbbi bir öngörü veya kişisel kilo değişimi önerisi değildir.

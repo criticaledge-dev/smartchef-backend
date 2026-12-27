@@ -170,3 +170,50 @@ Zorunlu koşullarla çelişen makrolar ve desteklenmeyen zorunlu ketogenic veya
 low_carb seçimleri hata döndürür. Tercih düzeyindeki uyumsuzluklar uyarı üretir.
 Makrolar tek başına diğer özel diyetlere uygunluğu doğrulayamaz. Alerjiler,
 intoleranslar ve dini kısıtlamalar kalori hesabına çarpan olarak girmez.
+
+## Haftalık dağılım
+
+`weekly-plan-1.0` mevcut enerji, kalori hedefi ve makro servislerini kullanır.
+DRI seçildiğinde [DRI 2023](https://doi.org/10.17226/26818) ve
+[Health Canada](https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/equations-estimate-energy-requirement.html)
+yalnızca temel günlük tahminin kaynaklarıdır. Profil aktivitesinin DRI
+kategorisine eşlenmesi, öğün ağırlıkları ve haftalık dağıtım SmartChef
+kararlarıdır. Haftalık dağıtımın bilimsel üstünlüğü olduğu varsayılmaz.
+
+### Öğün payları
+
+| Öğün sayısı | Kahvaltı | Sabah ara | Öğle | İkindi | Akşam | Gece ara |
+|---|---:|---:|---:|---:|---:|---:|
+| 2 | — | — | 50 | — | 50 | — |
+| 3 | 30 | — | 35 | — | 35 | — |
+| 4 | 25 | — | 35 | 10 | 30 | — |
+| 5 | 25 | 10 | 30 | 10 | 25 | — |
+| 6 | 20 | 10 | 30 | 10 | 25 | 5 |
+
+Her varsayılan satır normalizasyondan önce %100 eder. Otomatik modda farklı
+bir öğün kombinasyonu seçilirse standart satırda bulunmayan öğünlerin ağırlığı
+altı öğün satırından alınır. Her ağırlık seçili öğünlerin toplam ağırlığına
+bölünerek paylar %100'e tamamlanır. Manuel dağılımda kullanıcının girdiği
+yüzdelerin toplamı tam %100 olmalıdır.
+
+Enerji ve makrolar, yuvarlanmamış günlük değerler ve paylarla dağıtılır.
+Her öğünün gösterim biriminden küçük kalanı ayrılır. Eksik birimler en büyük
+kalandan başlanarak dağıtılır. Eşitlikte önceki öğün önceliklidir. Yüzde ve
+gram gösterim birimi 0,01'dir. Kalori için en az iki ondalık basamak kullanılır,
+temel hedef daha hassassa bu hassasiyet korunur. Haftalık makrolar gösterilen
+günlük gramların toplamıdır. Kişi sayısı bu işlemlerde kullanılmaz.
+
+### Haftalık enerjinin korunması
+
+Günlük temel hedef B, spor günü sayısı N, kullanıcının seçtiği ek enerji D
+olsun. Dağıtım kapalıyken her gün B kullanılır. Açıkken 1 ≤ N ≤ 6 ve D > 0
+olmalıdır. Spor gününde B + D, dinlenme gününde B − N × D / (7 − N)
+uygulanır. Böylece haftalık toplam 7 × B olarak kalır. Dinlenme günlerine
+bölünemeyen son birimler ISO gün sırasıyla dağıtılır. Örneğin 2400 kcal
+temel hedef, üç spor günü ve 200 kcal farkla spor günleri 2600, diğer günler
+2250 ve haftalık toplam 16800 kcal olur.
+
+Aktivite çarpanı yeniden uygulanmaz ve egzersiz enerjisi tahmin edilmez.
+Temel hedef değişmez. Günlük makrolar aynı yüzdelerle yeniden hesaplanır.
+Sabit gram modu bu dağıtımla birlikte kullanılamaz. Mevcut enerji sınırları,
+zorunlu diyet kontrolleri ve AMDR uyarıları geçerlidir.

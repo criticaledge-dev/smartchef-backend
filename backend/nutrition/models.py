@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from profiles.models import MealType
+
 from .services.constants import DEFAULT_METHOD, METHODS
 from .services.target_constants import CALORIE_MODES, MACRO_MODES, MAX_CALORIES, MIN_CALORIES, PRESETS
 
@@ -54,4 +56,51 @@ class NutritionSettings(models.Model):
                 condition=models.Q(preferred_energy_method__in=list(METHODS)),
                 name="valid_energy_method",
             )
+        ]
+
+
+class MealShare(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    meal_type = models.CharField(max_length=20, choices=MealType)
+    percentage = models.DecimalField(max_digits=5, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "meal_type"], name="unique_user_meal_share"),
+            models.CheckConstraint(condition=models.Q(meal_type__in=MealType.values), name="valid_share_meal"),
+            models.CheckConstraint(
+                condition=models.Q(percentage__gt=0, percentage__lte=100), name="valid_meal_percentage",
+            ),
+        ]
+
+
+class TrainingSchedule(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    calorie_cycling_enabled = models.BooleanField(default=False)
+    training_day_extra_kcal = optional_decimal(Decimal("0.01"), MAX_CALORIES)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(training_day_extra_kcal__gt=0, training_day_extra_kcal__lte=MAX_CALORIES),
+                name="valid_training_extra",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(calorie_cycling_enabled=False) | models.Q(training_day_extra_kcal__isnull=False),
+                name="cycling_requires_extra",
+            ),
+        ]
+
+
+class TrainingDay(models.Model):
+    schedule = models.ForeignKey(TrainingSchedule, related_name="training_days", on_delete=models.CASCADE)
+    weekday = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["weekday"]
+        constraints = [
+            models.UniqueConstraint(fields=["schedule", "weekday"], name="unique_training_weekday"),
+            models.CheckConstraint(condition=models.Q(weekday__range=(1, 7)), name="iso_training_weekday"),
         ]

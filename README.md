@@ -362,3 +362,71 @@ döndürür. Kişi ve öğün sayısı günlük hedefi değiştirmez.
 [Formüller, kaynaklar ve kapsam sınırları](docs/scientific-references.md)
 ürün varsayımlarını ve AMDR uyarılarını açıklar. Gebelik, emzirme ve özel
 tıbbi durumlar kapsam dışıdır ve profil tarafından otomatik saptanmaz.
+
+## Öğün dağılımı ve spor günleri
+
+Repo kökünde imajı güncelleyip migration'ı uygulayın.
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py check
+docker compose exec api python manage.py test nutrition.test_planning
+```
+
+Aşağıdaki yollar `/api/v1/nutrition/` altındadır. Yalnız `GET distribution-presets/`
+herkese açıktır. Diğer isteklerde `Authorization: Bearer <access>` kullanın.
+PUT istekleri ilgili ayarın tamamını değiştirir. GET istekleri kayıt oluşturmaz.
+
+### Öğün yüzdeleri
+
+`GET meal-distribution/` mevcut dağılımı gösterir. Kayıtlı öğün programı varsa
+tür, sıra ve saat bilgileri korunur. Program yoksa fiziksel profildeki öğün
+sayısı kullanılır ve saatler `null` döner. Tüm varsayılan dağılımlar doğrudan
+%100 eder. Altı öğünde kahvaltı %20, sabah ara öğünü %10, öğle %30, ikindi
+%10, akşam %25 ve gece ara öğünü %5 pay alır. Otomatik modda farklı öğün
+kombinasyonları %100'e normalize edilir.
+
+Örnek `PUT meal-distribution/` gövdesi
+
+```json
+{
+  "mode": "custom",
+  "meals": [
+    {"meal_type": "breakfast", "percentage": 20},
+    {"meal_type": "lunch", "percentage": 40},
+    {"meal_type": "dinner", "percentage": 40}
+  ]
+}
+```
+
+Her mevcut öğünü bir kez gönderin. Yüzdeler pozitif, en fazla iki ondalık
+basamaklı ve toplamı tam 100 olmalıdır. Program veya öğün sayısı değişip
+özel dağılım geçersiz olursa dağılım ve plan sorguları 400 döner. Eski
+paylar korunur. Güncel öğünleri içeren yeni bir liste gönderin veya
+`{"mode":"automatic"}` ile özel payları kaldırın.
+
+### Haftalık spor takvimi
+
+`GET training-schedule/` spor günlerini ve kalori ayarlarını döndürür.
+Pazartesi 1, pazar 7'dir. Örnek `PUT training-schedule/` gövdesi
+
+```json
+{"training_days":[1,3,5],"calorie_cycling_enabled":true,"training_day_extra_kcal":200}
+```
+
+Yalnızca günleri kaydetmek için `{"training_days":[1,3,5]}` gönderin. Bu durumda
+kalori dağıtımı kapalıdır. Etkinleştirmek için 1–6 farklı gün ve pozitif
+ek kalori gerekir. Sabit gramlar kullanılıyorsa önce `PATCH settings/` ile
+`custom_percentage`, `preset` veya `automatic` seçin. Günlerden biri sınırları
+aşarsa ek kaloriyi azaltın veya dağıtımı kapatın. Sistem değerleri kırpmaz.
+
+### Günlük ve haftalık sonuçlar
+
+`GET daily-plan/?date=2025-01-01` çarşamba gününü, `GET weekly-plan/?date=2025-01-01`
+30 Aralık 2024 pazartesiden 5 Ocak 2025 pazara kadar olan haftayı döndürür.
+Tarih verilmezse Django'nun etkin saat diliminde bugünün tarihi kullanılır.
+Geçersiz veya tekrarlanan tarih parametresi 400 döner. Tarih, gün seçimidir.
+Hesaplama her zaman güncel profili kullanır. Geçmiş sonuçlar kaydedilmez.
+
+[Hesaplama yöntemi ve yuvarlama kuralları](docs/scientific-references.md#haftalık-dağılım)

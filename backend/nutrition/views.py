@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from profiles.dietary import split_preferences
 from profiles.models import DietaryPreferences, UserProfile
 
-from .models import NutritionSettings, ScientificReference
+from .models import NutritionSettings, ScientificReference, TrainingSchedule
 from .serializers import ReferenceSerializer, SettingsSerializer
 from .services.constants import (
     ACTIVITY_MAPPING, ASSUMPTIONS, DEFAULT_METHOD, FORMULA_VERSION, LIMITATIONS,
@@ -20,6 +20,7 @@ from .services.constants import (
 from .services.energy import calculate_energy
 from .services.macros import calculate_macros, macro_plan, nutrient_fields
 from .services.target_constants import AMDR, DEFAULT_PRESETS, MACRO_VERSION, NUTRIENTS, PRESETS
+from .services.planning import weekly_calories
 from .services.targets import calculate_target
 
 
@@ -61,6 +62,23 @@ def target_for(user, settings):
         raise ValidationError({"detail": str(error)}) from None
 
 
+def training_for(user):
+    schedule = TrainingSchedule.objects.filter(user=user).first()
+    return {
+        "training_days": list(schedule.training_days.values_list("weekday", flat=True)) if schedule else [],
+        "calorie_cycling_enabled": schedule.calorie_cycling_enabled if schedule else False,
+        "training_day_extra_kcal": schedule.training_day_extra_kcal if schedule else None,
+    }
+
+
+def validate_cycling(target, settings, training):
+    try:
+        weekly_calories(target["target_calories"], training["training_days"], True,
+                        training["training_day_extra_kcal"], settings.macro_mode)
+    except ValueError as error:
+        raise ValidationError({"detail": str(error)}) from None
+
+
 class SettingsView(APIView):
     def get(self, request):
         return Response(SettingsSerializer(settings_for(request.user)).data)
@@ -73,6 +91,9 @@ class SettingsView(APIView):
         serializer.is_valid(raise_exception=True)
         for key, value in serializer.validated_data.items():
             setattr(settings, key, value)
+        training = training_for(request.user)
+        if training["calorie_cycling_enabled"]:
+            validate_cycling(target_for(request.user, settings), settings, training)
         if settings.macro_mode == "custom_grams":
             target = target_for(request.user, settings)
             try:

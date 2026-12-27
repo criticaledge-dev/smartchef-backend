@@ -223,3 +223,72 @@ içerir. Flexitarian tam et yasağı getirmez. Omnivore ek kısıt oluşturmaz.
 **Eksik alerjen bilgisi bir tarifin güvenli olduğu anlamına gelmez.**
 İlerideki öneri motoru eksik bilgiyi güvenli kabul etmemelidir. Bu aşamada
 yalnızca tercihler saklanır ve gruplandırılır. Tıbbi güvenlik garantisi verilmez.
+
+## Mutfak tercihleri ve öğün programı
+
+Proje kökünde aşağıdaki komutları çalıştırın. Migration 20 ekipman kodunu ekler.
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py check
+docker compose exec api python manage.py test profiles.test_kitchen
+```
+
+Tüm isteklerde `Authorization: Bearer <access>` başlığı gerekir. JSON gövdelerinde
+kullanıcı kimliği göndermeyin. Aşağıdaki yollar `/api/v1/profile/` altında yer alır.
+
+**GET kitchen/options/** geçerli kodları `cooking_skills`, `equipment`,
+`meal_types` ve `currencies` dizilerinde döndürür.
+
+**POST kitchen/** ile tercihleri bir kez oluşturun (201). Yalnızca
+`cooking_skill` zorunludur. Değeri `beginner`, `intermediate` veya `advanced` olabilir.
+
+```json
+{
+  "cooking_skill": "intermediate",
+  "max_prep_minutes": 15,
+  "max_cooking_minutes": 30,
+  "daily_budget": "250.50",
+  "currency": "TRY",
+  "available_equipment": ["stove", "frying_pan"],
+  "student_mode": true,
+  "minimal_cleanup": false,
+  "meal_prep_enabled": true,
+  "meal_prep_days": 3
+}
+```
+
+**GET kitchen/** kayıtlı tercihleri döndürür. **PATCH kitchen/** yalnızca
+gönderilen alanları değiştirir. Kayıt yoksa her iki istek de 404 döner.
+
+- Süreler pozitif tam dakikadır. Bütçe günlük toplam yemek bütçesidir.
+  TRY cinsinden pozitif, en fazla iki ondalık basamaklı değer gönderin.
+  Kişisel kalori hedefinden bağımsızdır. Süre ve bütçede `null` sınır olmadığını belirtir.
+- Ekipman için `null` bilgi verilmediğini, `[]` hiç ekipman olmadığını belirtir.
+  Liste gönderildiğinde önceki seçimlerin tamamı değiştirilir.
+- Ön hazırlık açıkken gün sayısı 1–7 olabilir. Kapatınca gün sayısı 1 olur.
+  Kapalıyken açıkça başka bir gün sayısı gönderilirse istek reddedilir.
+- `profiles.kitchen.split_kitchen_preferences` süre, bütçe ve bilinen ekipmanı
+  zorunlu kısıtlar olarak ayırır. Beceri, öğrenci modu, az bulaşık ve ön hazırlık
+  tercihleri esnektir. Öğrenci modu düşük maliyet, kısa hazırlık, az malzeme,
+  az bulaşık, mevcut stok ve toplu pişirme tercihlerini işaretler. Kayıtlı
+  seçimleri veya zorunlu beslenme kısıtlarını değiştirmez.
+
+**GET meal-schedule/** konuma göre sıralı programı, program yoksa `[]` döndürür.
+**PUT meal-schedule/** programı tek işlemde değiştirir. Üç öğün için örnek gövde
+
+```json
+[
+  {"position": 1, "meal_type": "breakfast", "scheduled_time": "08:00"},
+  {"position": 2, "meal_type": "lunch", "scheduled_time": "12:30"},
+  {"position": 3, "meal_type": "dinner", "scheduled_time": "19:00"}
+]
+```
+
+Boş olmayan program için önce fiziksel profil oluşturun. Öğün sayısı profildeki
+`meals_per_day` ile eşleşmelidir (2–6). Öğün türü ve konum (1–6) tekrarlanamaz.
+Saatler konuma göre kesin artmalıdır. Hatalı istek mevcut programı korur.
+Program varken öğün sayısını değiştirmek 400 döner. Önce `PUT meal-schedule/`
+ile açıkça `[]` gönderin, ardından profili güncelleyip yeni programı kaydedin.
+Kişi sayısı için profildeki `default_servings` kullanılır.

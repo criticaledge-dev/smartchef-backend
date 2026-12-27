@@ -192,3 +192,81 @@ class IngredientPreference(models.Model):
             models.UniqueConstraint(fields=["preferences", "ingredient"], name="one_kind_per_ingredient"),
             models.CheckConstraint(condition=models.Q(kind__in=IngredientKind.values), name="valid_ingredient_kind"),
         ]
+
+
+class Equipment(CatalogEntry):
+    pass
+
+
+class CookingSkill(models.TextChoices):
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+class Currency(models.TextChoices):
+    TRY = "TRY"
+
+
+class KitchenPreferences(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    cooking_skill = models.CharField(max_length=16, choices=CookingSkill)
+    max_prep_minutes = models.IntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
+    max_cooking_minutes = models.IntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
+    daily_budget = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    currency = models.CharField(max_length=3, choices=Currency, default=Currency.TRY)
+    available_equipment = models.ManyToManyField(Equipment, blank=True)
+    equipment_known = models.BooleanField(default=False)
+    student_mode = models.BooleanField(default=False)
+    minimal_cleanup = models.BooleanField(default=False)
+    meal_prep_enabled = models.BooleanField(default=False)
+    meal_prep_days = models.IntegerField(
+        default=1, validators=[MinValueValidator(1), MaxValueValidator(7)]
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(cooking_skill__in=CookingSkill.values), name="valid_skill"),
+            models.CheckConstraint(condition=models.Q(currency__in=Currency.values), name="valid_currency"),
+            models.CheckConstraint(condition=models.Q(max_prep_minutes__gt=0), name="positive_prep_time"),
+            models.CheckConstraint(condition=models.Q(max_cooking_minutes__gt=0), name="positive_cooking_time"),
+            models.CheckConstraint(condition=models.Q(daily_budget__gt=0), name="positive_daily_budget"),
+            models.CheckConstraint(condition=models.Q(meal_prep_days__range=(1, 7)), name="valid_prep_days"),
+            models.CheckConstraint(
+                condition=models.Q(meal_prep_enabled=True) | models.Q(meal_prep_days=1),
+                name="disabled_prep_one_day",
+            ),
+        ]
+
+
+class MealType(models.TextChoices):
+    BREAKFAST = "breakfast"
+    MORNING_SNACK = "morning_snack"
+    LUNCH = "lunch"
+    AFTERNOON_SNACK = "afternoon_snack"
+    DINNER = "dinner"
+    EVENING_SNACK = "evening_snack"
+
+
+class MealSchedule(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    meal_type = models.CharField(max_length=20, choices=MealType)
+    scheduled_time = models.TimeField()
+    position = models.IntegerField(validators=[MinValueValidator(1), MaxValueValidator(6)])
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(meal_type__in=MealType.values), name="valid_meal_type"),
+            models.CheckConstraint(condition=models.Q(position__range=(1, 6)), name="valid_meal_position"),
+            models.UniqueConstraint(fields=["user", "meal_type"], name="unique_user_meal"),
+            models.UniqueConstraint(fields=["user", "position"], name="unique_user_position"),
+            models.UniqueConstraint(fields=["user", "scheduled_time"], name="unique_user_meal_time"),
+        ]

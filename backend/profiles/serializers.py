@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import UserProfile, WeightHistory
+from .models import MealSchedule, UserProfile, WeightHistory
 
 
 class ProfileSerializer(serializers.ModelSerializer):
@@ -13,6 +13,12 @@ class ProfileSerializer(serializers.ModelSerializer):
             "sex", "activity_level", "goal", "meals_per_day", "default_servings",
             "created_at", "updated_at",
         )
+
+    def validate_meals_per_day(self, value):
+        if self.instance and value != self.instance.meals_per_day:
+            if MealSchedule.objects.filter(user_id=self.instance.user_id).exists():
+                raise serializers.ValidationError("Clear your meal schedule with PUT [] before changing meal count.")
+        return value
 
     def validate(self, attrs):
         if "user" in self.initial_data or "user_id" in self.initial_data:

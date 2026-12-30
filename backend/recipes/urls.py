@@ -1,8 +1,16 @@
 from django.urls import path
 
 from .views import RecipeCollection, RecipeDetail, RecipeList
+from .personal import Activity, Cook, Favorites, History, HistoryItem, Statistics
 
 urlpatterns = [
+    path("favorites/", Favorites.as_view()),
+    path("statistics/", Statistics.as_view()),
+    path("cooking-history/", History.as_view()),
+    path("cooking-history/<uuid:pk>/", HistoryItem.as_view()),
+    path("<uuid:pk>/cook/", Cook.as_view()),
+    *[path(f"<uuid:pk>/{action}/", Activity.as_view(action=action))
+      for action in ("favorite", "rating", "note", "preference")],
     path("", RecipeCollection.as_view(), name="recipes"),
     path("mine/", RecipeList.as_view(mine=True), name="my-recipes"),
     path("<uuid:pk>/", RecipeDetail.as_view(), name="recipe-detail"),

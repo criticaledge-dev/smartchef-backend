@@ -101,3 +101,53 @@ class RecipeStep(models.Model):
             models.CheckConstraint(condition=Q(position__gt=0) & (Q(duration_minutes=None) | Q(duration_minutes__gt=0)),
                                    name="recipe_step_positive"),
         ]
+
+
+class RecipeInteraction(models.Model):
+    class Preference(models.TextChoices):
+        NORMAL = "normal"
+        MORE = "more"
+        LESS = "less"
+        NEVER = "never"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE)
+    favorited_at = models.DateTimeField(null=True)
+    rating = models.PositiveSmallIntegerField(null=True)
+    recommendation_preference = models.CharField(max_length=10, choices=Preference, default=Preference.NORMAL)
+    note = models.CharField(max_length=2000, blank=True)
+    note_created_at = models.DateTimeField(null=True)
+    note_updated_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "recipe"], name="personal_recipe_unique"),
+            models.CheckConstraint(condition=Q(rating__range=(1, 5)), name="stars_in_range"),
+            models.CheckConstraint(condition=Q(recommendation_preference__in=["normal", "more", "less", "never"]),
+                                   name="valid_recipe_choice"),
+        ]
+        indexes = [models.Index(fields=["user", "-favorited_at"]), models.Index(fields=["recipe", "rating"])]
+
+
+class CookingEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    recipe = models.ForeignKey(Recipe, on_delete=models.PROTECT)
+    snapshot = models.JSONField()
+    cooked_at = models.DateTimeField()
+    servings = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    actual_minutes = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
+    note = models.CharField(max_length=2000, blank=True)
+    meal_type = models.CharField(max_length=20, choices=MealType, null=True, blank=True)
+    request_key = models.CharField(max_length=128, null=True)
+    fingerprint = models.CharField(max_length=64)
+
+    class Meta:
+        ordering = ["-cooked_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "request_key"], name="unique_cooking_request"),
+            models.CheckConstraint(condition=Q(servings__gt=0) & (Q(actual_minutes=None) | Q(actual_minutes__gt=0)),
+                                   name="positive_cooking_values"),
+        ]
+        indexes = [models.Index(fields=["user", "-cooked_at", "-id"]),
+                   models.Index(fields=["user", "recipe", "-cooked_at"])]

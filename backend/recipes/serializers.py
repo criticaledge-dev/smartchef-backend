@@ -133,13 +133,21 @@ class RecipeInput(StrictInput):
 
 
 class Summary(serializers.ModelSerializer):
+    is_favorite = serializers.BooleanField(read_only=True)
+    my_rating = serializers.IntegerField(read_only=True, allow_null=True)
+    average_rating = serializers.FloatField(read_only=True, allow_null=True)
+    rating_count = serializers.IntegerField(read_only=True)
+    recommendation_preference = serializers.CharField(read_only=True)
+    times_cooked = serializers.IntegerField(read_only=True)
+    last_cooked_at = serializers.DateTimeField(read_only=True, allow_null=True)
     equipment = serializers.SlugRelatedField(many=True, slug_field="code", read_only=True)
 
     class Meta:
         model = Recipe
         fields = ("id", "name_tr", "name_en", "description_tr", "description_en", "prep_minutes", "cook_minutes",
                   "total_minutes", "difficulty", "default_servings", "cuisine", "meal_types", "categories", "tags",
-                  "equipment", "image_url", "is_system")
+                  "equipment", "image_url", "is_system", "is_favorite", "my_rating", "average_rating",
+                  "rating_count", "recommendation_preference", "times_cooked", "last_cooked_at")
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

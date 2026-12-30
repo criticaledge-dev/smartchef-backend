@@ -11,8 +11,7 @@ from .models import Recipe, RecipeIngredient
 from .serializers import Detail, RecipeInput, Summary
 
 
-def visible(user):
-    return Recipe.objects.filter(Q(is_system=True) | Q(creator=user), is_active=True)
+from .personal import visible
 
 
 def detail(user, pk, lang):

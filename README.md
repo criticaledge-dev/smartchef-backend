@@ -368,6 +368,52 @@ bu UUID ile alın. Örneğin Pepper Tofu için aşağıdaki iki GET yolu kullan�
   ve `image_url` verilebilir. `ingredient_positions` yalnızca bu tarifin
   satır konumlarına bağlanır. Miktar, gram ve sıcaklık ondalık metin döner.
 
+## Tarif etkileşimleri ve pişirme geçmişi
+
+`docker compose up -d --build --no-deps --wait api` sonrasında
+`docker compose exec api python manage.py migrate` çalıştırın.
+Tüm yollar `/api/v1/recipes/` altında JWT gerektirir.
+Tarif listesi, detay ve favoriler `is_favorite`, `my_rating`, `average_rating`,
+`rating_count`, `recommendation_preference`, `times_cooked` ve
+`last_cooked_at` içerir. Puan yoksa ortalama, geçmiş yoksa son zaman null olur.
+Sistem tariflerinde puan sayısı ve ortalama tüm değerlendirmeleri kapsar.
+
+Kişisel alanlarda GET ile okuyun, PUT ile oluşturun veya değiştirin ve
+DELETE ile temizleyin (204). Aşağıdaki gövdeleri JSON olarak gönderin.
+
+| Yol | PUT gövdesi |
+|---|---|
+| `<uuid>/favorite/` | `{}` |
+| `<uuid>/rating/` | `{"rating":5}` (1–5 tam sayı) |
+| `<uuid>/note/` | `{"note":"Limonu en son ekle."}` (1–2000 karakter) |
+| `<uuid>/preference/` | `{"recommendation_preference":"never"}` |
+
+Tercihler normal (`normal`), daha sık (`more`), daha az (`less`) ve kesin
+dışlama (`never`) olarak saklanır. DELETE normal değere döndürür.
+Favori tarihi `added_at`, not tarihleri `created_at` ve `updated_at` alanlarındadır.
+Kişisel not bulunmazsa GET 404 döner. `GET favorites/?lang=tr&page=1`
+en yeni favorilerden başlayarak 10 tarif döndürür.
+
+`POST <uuid>/cook/` ile pişirme olayı kaydedin. Yalnızca `servings` zorunludur.
+Zaman verilmezse sunucu anı kullanılır. Gelecek tarih reddedilir.
+
+```json
+{"servings":2,"cooked_at":"2026-12-20T18:00:00+03:00","actual_minutes":18,"meal_type":"dinner","note":"İki porsiyon hazırladım."}
+```
+
+Her yeni olayda farklı bir `Idempotency-Key` başlığı kullanın (1–128 karakter).
+İlk kayıt 201, aynı hesabın aynı anahtar ve içerikle tekrarı 200, farklı
+içerik 409 döner. Anahtar isteğe bağlıdır ve kayıt silinene kadar tutulur.
+`GET cooking-history/` en yeni olaydan başlayarak 10 kayıtlık sayfalar verir.
+`GET`, `PATCH` ve `DELETE cooking-history/<olay-uuid>/` tek olaya uygulanır.
+Tarifin iki dildeki adı, süreleri, zorluğu, türü ve kişi sayısı kayıtta korunur.
+
+`GET statistics/?lang=tr` aktif favori ve puan sayılarını, tüm pişirme
+olaylarını, benzersiz tarif sayısını, bugün dahil son 7 ve 30 yerel takvim
+gününü gösterir. En sık yapılan ve kişisel puanı en yüksek aktif tarifler
+ile son pişirme olayları en fazla beşer kayıttır. Pişirme yalnızca mutfak
+geçmişine kaydedilir. Tüketim girişi ayrı bir kullanıcı eylemidir.
+
 ## Mutfak tercihleri ve öğün programı
 
 Proje kökünde aşağıdaki komutları çalıştırın. Migration 20 ekipman kodunu ekler.

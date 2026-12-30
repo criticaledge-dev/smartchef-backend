@@ -43,6 +43,22 @@ for chicken and egg dishes. Oven settings are separate from internal temperature
 
 ## Verification
 
+### Recipe interactions
+
+RecipeInteraction stores one row per account and recipe. Favorites, personal
+stars, private notes and recommendation choices have independent lifecycles.
+The never value is a hard exclusion for future ranking. API writes lock the
+visible active recipe in a transaction to serialize edits and deactivation.
+List and detail queries use correlated subqueries for ratings and personal
+cooking counts. The query budget stays constant as page size grows.
+
+CookingEvent stores a bilingual snapshot and the owner's event details.
+Account locks serialize keyed creates. A unique account/key constraint and
+the original request fingerprint allow safe retries across recipe IDs.
+Only the owner can read or edit events after recipe deactivation. Statistics
+use local midnight for inclusive calendar windows. Intake and calorie records
+have their own write paths.
+
 The demo uses port 5003. The API exposes GET /health/ with HTTP 200 for a successful PostgreSQL probe and 503 on connection failure. See the [Phase 4 audit](phase-4-audit.md) for test coverage and limitations.
 
 Cloud hosting is deferred. Local development requires no cloud account.

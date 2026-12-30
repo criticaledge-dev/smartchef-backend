@@ -253,6 +253,32 @@ Tüm malzeme yolları salt okunurdur ve JWT gerektirir. Liste biçimi değişmed
   sonlu olmayan veya tekrarlı miktar 400 döndürür. Pasif malzeme ya da
   besin kaydı bulunmayan malzemenin besin sorgusu 404 döndürür.
 
+## Türkçe ve İngilizce malzeme arama
+
+Önce yukarıdaki demo ve USDA aktarımlarını tamamlayın. Daha sonra yeni
+malzemeler eklerseniz çeviri aktarımını tekrar çalıştırabilirsiniz.
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py ingredient_translations import --dry-run
+docker compose exec api python manage.py ingredient_translations import
+docker compose exec api python manage.py ingredient_translations coverage
+docker compose exec api python manage.py test ingredients
+```
+
+JWT ile `GET /api/v1/ingredients/?search=tavuk%20gogsu&lang=tr` çağrısı yapın.
+Liste, detay ve kategorilerde `lang=tr`, `lang=en` veya `Accept-Language`
+kullanın. `name` orijinal adı korur. Arayüzde `display_name` gösterin.
+
+- `GET /api/v1/ingredients/autocomplete/?q=dom&lang=tr&limit=10` en az iki
+  karakter ister. En fazla 20 öneri döner. `fuzzy` sonuçları kullanıcıya onaylatın.
+- `GET /api/v1/ingredients/<id>/translations/` kayıtlı adları, kaynakları ve
+  doğrulama durumlarını verir.
+
+[Dil seçimi, sıralama ve bakım komutları](docs/ingredient-localization.md)
+ile [demo eşleştirme incelemesi](docs/ingredient-reconciliation.md) ayrı belgelenmiştir.
+
 ## Mutfak tercihleri ve öğün programı
 
 Proje kökünde aşağıdaki komutları çalıştırın. Migration 20 ekipman kodunu ekler.

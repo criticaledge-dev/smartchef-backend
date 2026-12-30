@@ -1,9 +1,11 @@
 from decimal import Decimal
 
+from django.contrib.postgres.indexes import GinIndex
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from .localization import normalize
 from .nutrients import NUTRIENTS
 
 
@@ -36,6 +38,63 @@ class Ingredient(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(preparation_state__in=STATES), name="ingredient_state_valid")
         ]
+
+
+LANGUAGES = ("tr", "en")
+SOURCES = ("manual", "curated", "generated", "imported")
+STATUSES = ("pending", "reviewed", "verified")
+
+
+class IngredientTranslation(models.Model):
+    ingredient = models.ForeignKey(Ingredient, related_name="translations", on_delete=models.CASCADE)
+    language_code = models.CharField(max_length=8, choices=[(s, s) for s in LANGUAGES])
+    display_name = models.CharField(max_length=255)
+    normalized_name = models.TextField(editable=False)
+    description = models.TextField(blank=True)
+    translation_source = models.CharField(max_length=12, choices=[(s, s) for s in SOURCES], default="manual")
+    verification_status = models.CharField(max_length=10, choices=[(s, s) for s in STATUSES], default="pending")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, **kwargs):
+        self.normalized_name = normalize(self.display_name)
+        if kwargs.get("update_fields") and "display_name" in kwargs["update_fields"]:
+            kwargs["update_fields"] = {*kwargs["update_fields"], "normalized_name"}
+        super().save(**kwargs)
+
+    class Meta:
+        ordering = ["language_code"]
+        constraints = [
+            models.UniqueConstraint(fields=["ingredient", "language_code"], name="unique_food_language"),
+            models.CheckConstraint(condition=models.Q(language_code__in=LANGUAGES, translation_source__in=SOURCES,
+                                                      verification_status__in=STATUSES) & ~models.Q(normalized_name=""),
+                                   name="valid_translation"),
+        ]
+        indexes = [GinIndex(fields=["normalized_name"], opclasses=["gin_trgm_ops"], name="translation_trgm")]
+
+
+class IngredientAlias(models.Model):
+    ingredient = models.ForeignKey(Ingredient, related_name="aliases", on_delete=models.CASCADE)
+    language_code = models.CharField(max_length=8, choices=[(s, s) for s in LANGUAGES])
+    alias = models.CharField(max_length=255)
+    normalized_alias = models.TextField(editable=False)
+    source = models.CharField(max_length=12, choices=[(s, s) for s in SOURCES], default="manual")
+    is_active = models.BooleanField(default=True)
+
+    def save(self, **kwargs):
+        self.normalized_alias = normalize(self.alias)
+        if kwargs.get("update_fields") and "alias" in kwargs["update_fields"]:
+            kwargs["update_fields"] = {*kwargs["update_fields"], "normalized_alias"}
+        super().save(**kwargs)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ingredient", "language_code", "normalized_alias"],
+                                    name="unique_food_alias"),
+            models.CheckConstraint(condition=models.Q(language_code__in=LANGUAGES, source__in=SOURCES)
+                                   & ~models.Q(normalized_alias=""), name="valid_food_alias"),
+        ]
+        indexes = [GinIndex(fields=["normalized_alias"], opclasses=["gin_trgm_ops"], name="alias_trgm")]
 
 
 def nutrient():

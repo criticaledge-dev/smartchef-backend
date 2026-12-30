@@ -54,8 +54,18 @@ class Recipe(models.Model):
 class RecipeIngredient(models.Model):
     class Unit(models.TextChoices):
         GRAMS = "g"
+        MG = "mg"
+        KG = "kg"
+        CL = "cl"
+        LITRE = "L"
+        DESSERT = "dessert_tsp"
+        TEA = "tea_glass"
+        WATER = "water_glass"
+        SLICE = "slice"
+        CLOVE = "clove"
         MILLILITRES = "ml"
         PIECE = "piece"
+        LARGE_EGG = "large_egg"
         CUP = "cup"
         TABLESPOON = "tbsp"
         TEASPOON = "tsp"

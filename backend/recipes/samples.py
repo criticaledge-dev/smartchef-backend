@@ -39,7 +39,7 @@ RECIPES = [
             line("onion", 60),
             line("oil", 12),
             line("paprika", 2),
-            line("egg", 4, "piece"),
+            line("egg", 4, "large_egg"),
             line("salt", 1, optional=True),
         ],
         [
@@ -270,7 +270,7 @@ RECIPES = [
             line("spinach", 250),
             line("oil", 10),
             line("feta", 60),
-            line("egg", 4, "piece"),
+            line("egg", 4, "large_egg"),
         ],
         [
             step("Yıkanmış ıspanağı doğrayıp yağda suyunu çekene kadar çevirin.",

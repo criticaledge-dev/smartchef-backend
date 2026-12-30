@@ -368,6 +368,35 @@ bu UUID ile alın. Örneğin Pepper Tofu için aşağıdaki iki GET yolu kullan�
   ve `image_url` verilebilir. `ingredient_positions` yalnızca bu tarifin
   satır konumlarına bağlanır. Miktar, gram ve sıcaklık ondalık metin döner.
 
+## Porsiyon ve ölçü dönüşümü
+
+Güncel API imajında `docker compose exec api python manage.py migrate`
+çalıştırın. JWT ile `GET /api/v1/recipes/<uuid>/scale/?servings=4&unit_system=tr&language=tr`
+isteyin. Kendi tariflerinize ve aktif sistem tariflerine erişebilirsiniz.
+Tarifin mevcut detay yanıtı ve kayıtlı miktarlar korunur.
+
+Kişi sayısını önce `servings`, sonra profilin `default_servings` alanı,
+son olarak tarif belirler. 1–20 arası tam sayı kullanın. `servings_source`
+alanı `request`, `profile` veya `recipe` döner. Geçersiz miktar 400 döner.
+`language`, `lang` ve Accept-Language öncelik sırasıdır. Dil ölçüyü değiştirmez.
+`unit_system` varsayılan olarak `us` değerini alır. `tr` ve `metric` de seçilebilir.
+
+Tarif satırlarında `mg`, `g`, `kg`, `ml`, `cl`, `L`, `tsp`, `dessert_tsp`,
+`tbsp`, `tea_glass`, `water_glass`, `cup`, `piece`, `slice`, `clove` ve `pinch`
+kullanılabilir. Hesaplar için `scaled_quantity` ve `scaled_grams` ondalık
+metinlerini kullanın. Ekrandaki `display_quantity` ve `display_unit` örneğin
+1½ adet veya 1,5 kg gösterebilir. Gramı bilinmeyen satır varsa
+`conversion_complete=false` olur. `total_grams` ve `grams_per_serving` null
+döner. `missing_grams` satır konumlarını, `warnings` gerekçeleri verir.
+[Ölçü kaynakları ve varsayımlar](docs/scientific-references.md#porsiyon-ve-ölçü-dönüşümü)
+
+Yumurta için `large_egg` yalnızca FDC 171287'nin büyük boy kabuksuz
+karşılığıdır. Boyut belirsizse `piece` kullanın. %3,25 yağlı FDC 172217
+sütünde hacimden hesaplanan gramın yaklaşık olduğunu
+`conversion_source.approximate` gösterir. Güncellemede `migrate` iki
+sistem tarifindeki yumurta boyutunu belirtir. Ardından `seed_recipes`
+komutunu tekrar çalıştırabilirsiniz.
+
 ## Tarif etkileşimleri ve pişirme geçmişi
 
 `docker compose up -d --build --no-deps --wait api` sonrasında

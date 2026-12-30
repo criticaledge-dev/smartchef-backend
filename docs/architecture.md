@@ -43,6 +43,24 @@ for chicken and egg dishes. Oven settings are separate from internal temperature
 
 ## Verification
 
+Migration 0004 scopes the large egg unit to two original system lines by
+recipe UUID, position, quantity, source and FDC identity. Milk uses the
+specific SR Legacy fluid ounce weight and the NIST volume factor at read
+time. Both conversions expose portion IDs. Retrying the seed preserves
+existing recipes. See [measurement evidence](scientific-references.md#süt-ve-yumurta-için-kaynak-kontrolü).
+
+### Serving calculations
+
+The authenticated scale view checks recipe visibility and fetches lines,
+food records, translations and steps in four queries. Profile fallback
+adds one query. The read-only service in `recipes/scaling.py` accepts
+the recipe, requested servings, optional profile default, language and
+measurement system. Each call starts with the stored quantities. Only the
+display layer rounds. Time and temperature are copied from the recipe.
+The engine has no consumption or history writes. The sums include optional
+ingredients and represent input mass before cooking. Use the original
+decimal amounts and serving ratio for downstream calculations.
+
 ### Recipe interactions
 
 RecipeInteraction stores one row per account and recipe. Favorites, personal

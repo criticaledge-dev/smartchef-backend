@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import transaction
 from rest_framework import serializers
 
@@ -31,6 +33,9 @@ class LineInput(StrictInput):
         validators = []
 
     def validate(self, attrs):
+        if attrs["unit"] in ("mg", "kg") and attrs.get("grams") is not None:
+            if attrs["quantity"] * {"mg": Decimal("0.001"), "kg": 1000}[attrs["unit"]] != attrs["grams"]:
+                raise serializers.ValidationError({"grams": "Inconsistent mass."})
         if attrs["unit"] == "g":
             if attrs.get("grams") not in (None, attrs["quantity"]):
                 raise serializers.ValidationError({"grams": "Must equal quantity for grams."})
@@ -54,6 +59,7 @@ def unique(items, field):
 
 
 class RecipeInput(StrictInput):
+    default_servings = serializers.IntegerField(min_value=1, max_value=20, required=False)
     ingredients = LineInput(many=True, allow_empty=False)
     steps = StepInput(many=True, allow_empty=False)
     equipment = serializers.ListField(child=serializers.SlugField(max_length=50), required=False)
@@ -73,6 +79,12 @@ class RecipeInput(StrictInput):
             raise serializers.ValidationError({"prep_minutes": "Total duration must be positive."})
 
         if "ingredients" in attrs:
+            from ingredients.usda import SOURCE
+            eggs = {line["ingredient_id"] for line in attrs["ingredients"] if line["unit"] == "large_egg"}
+            if eggs and not eggs.issubset(Ingredient.objects.filter(
+                nutrition__source_name=SOURCE, nutrition__source_food_id="171287"
+            ).values_list("pk", flat=True)):
+                raise serializers.ValidationError({"ingredients": "large_egg requires FDC 171287."})
             lines = attrs["ingredients"]
             unique([line["position"] for line in lines], "ingredients")
             current = {line["position"]: line["ingredient_id"] for line in lines}

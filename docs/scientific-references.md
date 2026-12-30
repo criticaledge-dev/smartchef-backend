@@ -1,5 +1,68 @@
 # SmartChef enerji tahminleri
 
+## Porsiyon ve ölçü dönüşümü
+
+SmartChef her satır için orijinal miktarı hedef kişi sayısıyla çarpar ve
+orijinal kişi sayısına böler. Decimal hassasiyeti 50 anlamlı basamaktır.
+Devirli oranlarda görünen katsayı tekrar kullanılmaz. Gösterim en fazla
+üç ondalığa yuvarlanır, sıfıra düşen küçük değerlerde hassasiyet korunur.
+Adet, dilim ve diş için tam çeyrekler ¼, ½ ve ¾ biçiminde gösterilir.
+
+| Ölçü (ml) | us | tr | metric |
+|---|---:|---:|---:|
+| tsp | 5 | 2,5 | 5 |
+| dessert_tsp | 5 | 5 | 5 |
+| tbsp | 15 | 10 | 15 |
+| tea_glass | 100 | 100 | 100 |
+| water_glass | 200 | 200 | 200 |
+| cup | 240 | 240 | 250 |
+
+ABD profili [NIST mutfak karşılıklarını](https://www.nist.gov/pml/owm/metric-si/metric-kitchen/metric-kitchen-cooking-measurement-equivalencies)
+kullanır (`nist-kitchen`). [Dr. Oetker Türkiye](https://www.droetker.com.tr/fikir/dengeli-beslenme/olcu-tablosu)
+bardakları ve Türk yemek ve tatlı kaşıklarını (`tr-kitchen`),
+[Lezzet](https://www.lezzet.com.tr/p/mutfak-olculeri) Türk çay kaşığını
+(`tr-spoon`) açıklar. Ev ölçüleri değişebilir. Türk profilinde cup
+ayrı bir ABD ölçüsüdür. Metric profili için 250 ml bir ürün varsayımıdır.
+1 kg = 1000 g, 1 g = 1000 mg, 1 L = 100 cl = 1000 ml.
+
+Tarif satırında verilen gram, satırın tamamı için yazar beyanı olarak
+önceliklidir. Eski satırlarda bağımsız doğrulama bilgisi yoktur. Ardından
+metrik kütle ve [USDA SR Legacy](food-data-sources.md) porsiyonları gelir.
+`recipes/usda_portions.csv` Nisan 2018 food_portion.csv tablosundan
+alınmıştır. FDC kimliği, porsiyon kimliği, miktar, birim ve gram ağırlığı
+373 satırda arşivle karşılaştırıldı. 600 kaydın 247'sinde seçili ölçü vardır.
+İki özel ölçü dışında miktarı 1 olan, ek açıklama veya dipnot içermeyen tekil ölçüler
+kullanılır. Kaynak, sürüm, veri türü ve FDC kimliği eşleşmelidir.
+Çiğ ve pişmiş kayıtlar aynı isim üzerinden bağlanmaz.
+
+USDA kaşık ve cup karşılıkları yalnızca aynı nominal hacim için kullanılır.
+1 ml başına doğrudan gram değeri olan tek kayıt 174158 numaralı sudur.
+Bu yoğunluk başka gıdaya aktarılmaz. Boyutsuz yumurta için büyük yumurta
+ağırlığı seçilmez. Süt için cup değerinden ml başına gram türetilmez.
+Tüm miktarlar girdi ağırlığıdır. Su kaybı ve pişirme verimi hesaba katılmaz.
+
+### Süt ve yumurta için kaynak kontrolü
+
+Dört satırda da FDC bağlantısı doğruydu. SR Legacy Nisan 2018 arşivindeki
+food_portion.csv dosyasında ölçü niteleyicileri önceki seçim dışında kalmıştı.
+
+- [Tam yağlı süt](https://fdc.nal.usda.gov/food-details/172217/nutrients)
+  %3,25 yağlı, A ve D vitamini eklenmemiş üründür. Porsiyon 90103,
+  1 ABD sıvı onsu için 30,5 g verir. [NIST Handbook 130](https://www.nist.gov/system/files/documents/2025/12/23/2026_HB130-IV_A_UPLR-20251215.pdf#page=42)
+  karşılığı yaklaşık 29,5735 ml'dir. Muzlu Yulaf için 400 × 30,5 / 29,5735
+  ≈ 412,53 g, Muzlu Chia Kupası için 300 × 30,5 / 29,5735 ≈ 309,40 g.
+  Yalnız bu kimlikte ml, cl ve L için uygulanır. Kaynak kodları
+  `fdc-whole-milk` ve `nist-us-fl-oz`. Sonuç yaklaşık olarak etiketlenir.
+- [Çiğ bütün yumurta](https://fdc.nal.usda.gov/food-details/171287/nutrients)
+  için porsiyon 88374 büyük boyun kabuksuz yenilebilir kısmını 50 g verir
+  (`fdc-egg-large`). Küçük, orta, ekstra büyük ve jumbo sırasıyla 38, 44,
+  56 ve 63 g'dır. Menemen ve ıspanaklı yumurtada artık dört büyük boy
+  yumurta (200 g) açıkça belirtilir. Boyutsuz `piece` için gram bilinmez.
+
+20 sistem tarifinin 110 satırında 98 tarif gramı, 8 su, 2 süt ve 2 büyük
+yumurta dönüşümü vardır. 353 besin kaydı seçili tablonun dışında kalır.
+Bir kayıtta tek ölçü bulunması tüm birimleri dönüştürebileceği anlamına gelmez.
+
 `energy-1.0` sürümünde W güncel vücut ağırlığı (kg), H boy (cm), A tamamlanmış
 yaş (yıl) anlamına gelir. Bütün sonuçlar kcal/gün birimindedir. Örneklerde
 23 yaşında, 178 cm boyunda, 85 kg ağırlığında, `male` ve `light` değerlerini

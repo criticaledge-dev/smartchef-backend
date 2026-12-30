@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -37,6 +37,8 @@ class EntrySerializer(WaterInput):
         extra_kwargs = {"client_request_id": {"allow_blank": False}}
 
     def validate_consumed_at(self, value):
+        # Compare instants with PostgreSQL even when local wall time repeats.
+        value = value.astimezone(UTC)
         if value > timezone.now():
             raise ValidationError("Consumption cannot be recorded in the future.")
         return value

@@ -137,6 +137,14 @@ class HydrationTests(APITestCase):
         self.assertEqual(self.client.patch(ENTRIES + entry["id"] + "/",
                                           {"client_request_id": "other"}, format="json").status_code, 400)
 
+    @timezone.override("America/Chicago")
+    def test_retry_during_repeated_hour(self):
+        fields = dict(client_request_id=str(uuid4()), consumed_at="2024-11-03T01:30:00-05:00")
+        first = self.add(250, **fields)
+        self.assertEqual(self.add(250, 200, **fields), first)
+        fields["consumed_at"] = "2024-11-03T01:30:00-06:00"
+        self.add(250, 409, **fields)
+
     def test_invalid_amounts_and_dates(self):
         for amount in (0, -1, 3001, 1.5, None):
             self.add(amount, 400)

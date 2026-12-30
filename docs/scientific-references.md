@@ -106,7 +106,8 @@ Kaynaklar her kullanıcı için bu yüzdelerin uygun olduğunu göstermez.
 
 Manuel modda T doğrudan kullanıcının girdiği günlük değerdir. İki modda da
 `adjustment_kcal` = T − E. Manuel moddaki yüzde fark 100 × (T − E) / E
-ile açıklanır. Otomatik hesaplanan sonuçlar veritabanına yazılmaz.
+ile açıklanır. GET sonuçları kaydetmez. Profil, tercih veya ayar yazımı
+ve manuel kayıt sırasında hesaplanan hedef geçmiş snapshot'ında saklanabilir.
 
 ### Kaynakların kapsamı ve ürün kontrolleri
 
@@ -253,6 +254,10 @@ Hedefle kesişim (H − a) / b gün olarak bulunur ve bir sonraki tam güne
 yuvarlanır. Haftalık mutlak eğim 0,01 kg'ın altındaysa, eğilim ters yöndeyse,
 hedefe ulaşılmışsa, kesişim bugün veya daha önceyse ya da 730 günden fazla
 ilerideyse tarih verilmez.
+
+Günlük eğim N/D biçiminde tutulur. n ölçüm için kesişim günü
+((nH − Σy)D + Σx N) / (nN) olarak hesaplanır. Böylece günlük eğimin
+ara yuvarlaması tam güne denk gelen kesişimi ertesi güne taşımaz.
 
 Doğrusal yöntem, eşikler, gün seçimi ve gösterim kuralları SmartChef ürün
 kararlarıdır. Geçmiş eğilimin süreceği garanti edilemez. Gösterilen tarih

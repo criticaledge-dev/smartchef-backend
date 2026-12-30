@@ -36,6 +36,14 @@ DATA = dict(birth_date="1998-04-01", height_cm=178, current_weight_kg=85,
 
 
 class ProgressTests(SimpleTestCase):
+    def test_exact_crossing_with_recurring_daily_slope(self):
+        start = date(2026, 1, 1)
+        period = SimpleNamespace(goal_type="lose_weight", starting_weight_kg=85,
+                                 target_weight_kg=Decimal("83.68"), status="active")
+        points = [(start + timedelta(weeks=i), 85 - Decimal("0.11") * i) for i in range(7)]
+        result = trend(points, period, points[-1][1], points[-1][0])
+        self.assertEqual(result["estimated_goal_date"], start + timedelta(weeks=12))
+
     def test_reference_a_to_d(self):
         for goal, start, current, target, raw, shown in (
             ("lose_weight", 85, 81, 75, 40, 40), ("gain_weight", 60, 64, 70, 40, 40),

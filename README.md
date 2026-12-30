@@ -40,6 +40,7 @@ if (-not (Test-Path .env)) {
 ```powershell
 docker compose up -d --build --wait
 docker compose exec api python manage.py migrate
+docker compose exec api python manage.py seed_ingredients
 docker compose exec api python manage.py check
 curl.exe -i http://127.0.0.1:8000/health/
 ```
@@ -52,6 +53,7 @@ Testleri çalıştırın (Flask testi için kökteki sanal ortam gerekir).
 
 ```powershell
 docker compose exec api python manage.py test
+docker compose exec api python manage.py test core.test_phase_four
 .\.venv\Scripts\python.exe -B -m unittest -v
 ```
 
@@ -427,7 +429,8 @@ aşarsa ek kaloriyi azaltın veya dağıtımı kapatın. Sistem değerleri kırp
 30 Aralık 2024 pazartesiden 5 Ocak 2025 pazara kadar olan haftayı döndürür.
 Tarih verilmezse Django'nun etkin saat diliminde bugünün tarihi kullanılır.
 Geçersiz veya tekrarlanan tarih parametresi 400 döner. Tarih, gün seçimidir.
-Hesaplama her zaman güncel profili kullanır. Geçmiş sonuçlar kaydedilmez.
+Hesaplama her zaman güncel profili kullanır. GET çağrısı planı kaydetmez.
+Geçmiş hedefler için hesaplama kayıtlarını kullanın.
 
 [Hesaplama yöntemi ve yuvarlama kuralları](docs/scientific-references.md#haftalık-dağılım)
 
@@ -562,3 +565,20 @@ eksikse o günün sodyumu `null` ve durumu `unknown` kalır. Diğer eksiksiz
 besinler bağımsız değerlendirilir. Bilinen sıfır, eksik veri anlamına gelmez.
 
 [Su ve besin referansları ile karşılaştırma kuralları](docs/scientific-references.md#su-ve-ek-besinler)
+
+## Mobil istemci için JSON sözleşmesi
+
+- Profil ölçümleri, mutfak bütçesi, kilo geçmişi ve hesaplama ayarlarındaki
+  Decimal alanları JSON metnidir. Snapshot içindeki Decimal değerleri de
+  metindir ve sondaki sıfırlar atılır. Canlı enerji, plan, makro, ilerleme,
+  grafik ve besin hesapları JSON sayısı döndürür. İstemcide alanın türüne
+  göre ayrıştırın ve gösterim için yuvarlayın.
+- Tarihler `YYYY-MM-DD`, öğün saatleri yerel `HH:MM:SS`, zaman damgaları
+  ISO 8601 biçimindedir. Gün sınırı sunucunun etkin saat dilimine bağlıdır
+  (mevcut imajda `America/Chicago`). Su kayıtlarında UTC veya açık ofset
+  gönderin. Telefonun takvim günü ile sunucunun günü farklı olabilir.
+- Eksik ölçümde `null` değerini sıfıra çevirmeyin. Boş listeler `[]` veya
+  sayfalı yanıtta `results: []` olarak gelir. Kilo geçmişi sayfasızdır.
+  Doğrulama hataları alan sözlüğü, `detail`, `non_field_errors` veya
+  mesaj dizisi olabilir. 204 ve çıkıştaki 403 boş gövde dönebilir.
+- [Aşama 4 denetimi ve kalan işler](docs/phase-4-audit.md)

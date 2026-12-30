@@ -57,17 +57,18 @@ def trend(points, period, current, today):
     xs = [(day - points[0][0]).days for day, _ in points]
     ys = [Decimal(weight) for _, weight in points]
     sx, sy = sum(xs), sum(ys)
-    slope = (n * sum(x * y for x, y in zip(xs, ys)) - sx * sy) / (n * sum(x*x for x in xs) - sx*sx)
-    weekly = slope * 7
+    numerator = n * sum(x * y for x, y in zip(xs, ys)) - sx * sy
+    denominator = n * sum(x * x for x in xs) - sx * sx
+    weekly = numerator * 7 / denominator
     result["trend_kg_per_week"] = weekly
     if abs(weekly) < Decimal("0.01"):
         result["trend_direction"] = "stable"
         return unavailable("near_zero_slope")
-    result["trend_direction"] = "decreasing" if slope < 0 else "increasing"
-    if (period.goal_type == "lose_weight") != (slope < 0):
+    result["trend_direction"] = "decreasing" if weekly < 0 else "increasing"
+    if (period.goal_type == "lose_weight") != (weekly < 0):
         return unavailable("wrong_direction")
-    intercept = (sy - slope * sx) / n
-    crossing = (period.target_weight_kg - intercept) / slope
+    # Solve through the centroid without rounding a recurring daily slope before ceil.
+    crossing = ((n * period.target_weight_kg - sy) * denominator + sx * numerator) / (n * numerator)
     offset = int(crossing.to_integral_value(rounding=ROUND_CEILING)) - (today - points[0][0]).days
     if offset <= 0:
         return unavailable("projection_in_past")

@@ -226,6 +226,33 @@ içerir. Flexitarian tam et yasağı getirmez. Omnivore ek kısıt oluşturmaz.
 İlerideki öneri motoru eksik bilgiyi güvenli kabul etmemelidir. Bu aşamada
 yalnızca tercihler saklanır ve gruplandırılır. Tıbbi güvenlik garantisi verilmez.
 
+## USDA malzeme kataloğu
+
+İlk kurulumda `migrate` ve `seed_ingredients` sonrasında
+[SR Legacy arşivini indirin](docs/food-data-sources.md#kurulum).
+Arşivi açmadan repo kökünde PowerShell ile çalıştırın.
+
+```powershell
+docker compose run --rm --no-deps -T -v "$($PWD.Path)/data:/data:ro" api python manage.py import_usda --dry-run --limit 600
+docker compose run --rm --no-deps -T -v "$($PWD.Path)/data:/data:ro" api python manage.py import_usda --limit 600
+docker compose exec api python manage.py test ingredients
+```
+
+Tüm malzeme yolları salt okunurdur ve JWT gerektirir. Liste biçimi değişmedi.
+
+- `GET /api/v1/ingredients/categories/` aktif kategorileri dizi olarak verir.
+- `GET /api/v1/ingredients/?search=rice&category=grains&preparation_state=raw&has_nutrition=true&ordering=name&page=1`
+  filtreleri birlikte uygular. Kategori için slug kullanın. Sıralama alanları
+  `name`, `slug`, `id` ve başında eksi olan karşılıklarıdır. `has_nutrition=false`
+  besin kaydı olmayanları getirir. Parametreyi atlarsanız iki grup da listelenir.
+- `GET /api/v1/ingredients/<id>/` kategori, hazırlama durumu, isteğe bağlı
+  görsel, `source` ve `nutrition_per_100g` döndürür. Buradaki ID SmartChef
+  listesinden alınır. Eksik kaynak, görsel veya besin verisi `null` olabilir.
+- `GET /api/v1/ingredients/<id>/nutrition/?grams=150` için varsayılan 100 g'dır.
+  `grams` ve `nutrients` içindeki bilinen sayılar ondalık metindir. Negatif,
+  sonlu olmayan veya tekrarlı miktar 400 döndürür. Pasif malzeme ya da
+  besin kaydı bulunmayan malzemenin besin sorgusu 404 döndürür.
+
 ## Mutfak tercihleri ve öğün programı
 
 Proje kökünde aşağıdaki komutları çalıştırın. Migration 20 ekipman kodunu ekler.

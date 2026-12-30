@@ -311,3 +311,11 @@ Sodyum miktarı tuz miktarından farklıdır. Serbest şeker tanımı bal ve mey
 sularında doğal olarak bulunan şekerleri de kapsar. Toplam şeker doğal ve
 ilave şekerleri içerir. Üç kavram örtüşebildiği için değerler toplanmaz,
 eşitlenmez ve biri diğerinden türetilmez. Eksik bilgi bilinmeyen olarak kalır.
+
+## Malzeme bileşimi
+
+USDA Agricultural Research Service, [FoodData Central](https://fdc.nal.usda.gov/),
+SR Legacy (Nisan 2018), kaynak kodu `usda-fdc`, CC0 1.0. Malzeme değerleri
+100 g içindir. Girilen miktar için aynı hazırlama durumundaki değer gramla
+çarpılıp 100'e bölünür. [Birimler, eşleştirmeler ve sınırlar](food-data-sources.md)
+ayrı belgelenmiştir. Katalog tek başına kullanıcının ne tükettiğini göstermez.

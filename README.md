@@ -279,6 +279,95 @@ kullanın. `name` orijinal adı korur. Arayüzde `display_name` gösterin.
 [Dil seçimi, sıralama ve bakım komutları](docs/ingredient-localization.md)
 ile [demo eşleştirme incelemesi](docs/ingredient-reconciliation.md) ayrı belgelenmiştir.
 
+## Tarifler
+
+Yeni kurulumda önce ortamı hazırlayın. Aşağıdaki komutlar repo kökünde
+çalışır. USDA komutu için [SR Legacy arşivini indirin](docs/food-data-sources.md#kurulum).
+İlk kurulum tamamlandıysa mevcut kataloğa yalnızca `migrate` ve
+`seed_recipes` uygulamak yeterlidir. Komutları güncel imajla çalıştırın.
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec api python manage.py migrate
+docker compose exec api python manage.py seed_ingredients
+docker compose run --rm --no-deps -T -v "$($PWD.Path)/data:/data:ro" api python manage.py import_usda --limit 600
+docker compose exec api python manage.py ingredient_translations import
+docker compose exec api python manage.py seed_recipes
+docker compose exec api python manage.py test recipes
+```
+
+Tarifler, kimlik doğrulama, profil ve malzeme kataloğu aynı Django
+API'sinde `http://127.0.0.1:8000/api/v1/` altında çalışır. Tüm kişisel
+isteklerde aynı oturumun JWT erişim anahtarını kullanabilirsiniz.
+
+20 özgün sistem tarifini oluşturan komut, mevcut tarifleri değiştirmeden
+tekrar çalışır. Eksik veya pasif malzemede aktarım durur. USDA eşleşmeleri
+FDC kimliğine, katalogda tam karşılığı olmayan yulaf ise demo slug'ına
+dayanır. Menemen ve Pepper Tofu, katalogdaki toz kırmızı biberle uyarlanmıştır.
+Etiketler örnek menü sınıflandırmalarıdır. Besin veya alerjen doğrulaması yapılmaz.
+
+### Tarif API'si
+
+Tüm çağrılarda `Authorization: Bearer <access>` kullanın. Dil için `lang=tr`,
+`lang=en` veya `Accept-Language` gönderin. Varsayılan İngilizcedir.
+Liste menüsünde dönen `id` değerini saklayın ve seçildiğinde ayrıntıyı
+bu UUID ile alın. Örneğin Pepper Tofu için aşağıdaki iki GET yolu kullanılabilir.
+
+```text
+/api/v1/recipes/?search=Pepper%20Tofu&lang=tr
+/api/v1/recipes/d4a10b7e-3dd1-5de4-9158-24de0b1316a8/?lang=tr
+```
+
+- `GET /api/v1/recipes/` sistem tariflerini ve kendi özel tariflerinizi
+  10'ar kayıtlık sayfalar halinde verir. `?page=2` ile devam edin.
+  `GET /api/v1/recipes/mine/` yalnızca sizin tariflerinizi listeler.
+- `GET /api/v1/recipes/<uuid>/` iki dilde metinleri, seçilen dilde
+  `name`, `description` ve `instruction` alanlarını, sıralı malzemeleri,
+  adımları, ekipmanları ve kaynak bilgilerini birlikte döndürür.
+- `POST /api/v1/recipes/` özel tarif oluşturur (201). Oluşturan hesabı JWT
+  belirler. Örnekteki 123 değerini kataloğunuzdaki **haşlanmış, tuzsuz
+  nohut** için dönen yerel `id` ile değiştirin. FDC kimliğini göndermeyin.
+
+```json
+{
+  "name_tr": "Sade Nohut Ezmesi",
+  "name_en": "Plain Chickpea Mash",
+  "prep_minutes": 5,
+  "cook_minutes": 0,
+  "difficulty": "beginner",
+  "default_servings": 2,
+  "cuisine": "middle_eastern",
+  "meal_types": ["afternoon_snack"],
+  "categories": ["spread"],
+  "tags": ["vegan", "quick"],
+  "equipment": [],
+  "ingredients": [
+    {"position": 1, "ingredient_id": 123, "quantity": "200", "unit": "g"}
+  ],
+  "steps": [
+    {"position": 1, "instruction_tr": "Haşlanmış nohudu çatalla ezin.",
+     "instruction_en": "Mash the boiled chickpeas with a fork.", "ingredient_positions": [1]}
+  ]
+}
+```
+
+- `PATCH /api/v1/recipes/<uuid>/` yalnızca gönderilen alanları günceller.
+  Gönderilen her liste öncekinin tamamını değiştirir. Bir adımın bağlandığı
+  malzeme veya konumu değişirse `steps` listesini de aynı istekte gönderin.
+  Hatalı istekte tarif ve ilişkiler korunur. `DELETE` kendi tarifinizi
+  pasife alır ve 204 döndürür. Sistem tariflerinde değişiklik 403, başka
+  kullanıcının özel tarifine erişim veya pasif tarif 404 döndürür.
+- `difficulty` için `beginner`, `intermediate` veya `advanced` kullanın.
+  `cuisine`, `meal_types` ve `equipment` mevcut profil katalog kodlarını,
+  etiket ve kategoriler slug dizilerini kullanır. Toplam süre hazırlık
+  ve pişirme dakikalarının toplamıdır. Görseller isteğe bağlı URL'dir.
+- Miktar pozitiftir. Birimler `g`, `ml`, `piece`, `cup`, `tbsp`, `tsp`,
+  `pinch` olabilir. Gram biriminde `grams` miktara eşittir. Diğer birimlerde
+  bilinmeyen gram karşılığı `null` kalır. `optional`, `note` ve `group`
+  alanları isteğe bağlıdır. Her adımda `duration_minutes`, `temperature_c`
+  ve `image_url` verilebilir. `ingredient_positions` yalnızca bu tarifin
+  satır konumlarına bağlanır. Miktar, gram ve sıcaklık ondalık metin döner.
+
 ## Mutfak tercihleri ve öğün programı
 
 Proje kökünde aşağıdaki komutları çalıştırın. Migration 20 ekipman kodunu ekler.

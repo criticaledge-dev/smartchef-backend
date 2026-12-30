@@ -15,6 +15,7 @@ INSTALLED_APPS = [
     "accounts",
     "profiles",
     "ingredients",
+    "recipes",
     "nutrition",
     "rest_framework_simplejwt.token_blacklist",
     "django.contrib.contenttypes",

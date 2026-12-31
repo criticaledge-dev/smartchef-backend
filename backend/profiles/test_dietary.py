@@ -163,10 +163,12 @@ class DietaryTests(APITestCase):
 
     def test_options_extensible(self):
         options = self.client.get(OPTIONS).json()
-        for field, size in (("diet_types", 5), ("special_diets", 8), ("allergies", 14),
+        for field, size in (("diet_types", 5), ("special_diets", 8), ("allergies", 15),
                             ("intolerances", 4), ("favorite_cuisines", 14),
                             ("religious_restrictions", 5), ("special_diet_modes", 2)):
             self.assertEqual(len(options[field]), size)
+        self.assertTrue({"wheat", "gluten_cereals"} <= set(options["allergies"]))
+        self.assertEqual(Allergy.objects.filter(is_group=True).count(), 14)
         Allergy.objects.create(code="example")
         self.assertIn("example", self.client.get(OPTIONS).json()["allergies"])
         self.assertEqual(self.create(allergies=["example"]).status_code, 201)

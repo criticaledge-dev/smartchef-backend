@@ -9,6 +9,45 @@ from .localization import normalize
 from .nutrients import NUTRIENTS
 
 
+class FoodAssessment(models.Model):
+    """Evidence about a named food, independent of per-100 g measurements."""
+    ingredient = models.OneToOneField("Ingredient", related_name="assessment", on_delete=models.CASCADE)
+    origin = models.CharField(max_length=16, choices=[(x, x) for x in (
+        "plant", "other", "egg", "milk", "honey", "meat", "fish", "shellfish", "animal", "unknown"
+    )], default="unknown")
+    compound = models.BooleanField(default=True)
+    flags = models.JSONField(default=dict)
+    source = models.ForeignKey("nutrition.ScientificReference", on_delete=models.PROTECT)
+    source_url = models.URLField(max_length=500)
+    evidence = models.TextField()
+    reviewed = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class AllergenFinding(models.Model):
+    class Status(models.TextChoices):
+        CONTAINS = "contains"
+        MAY = "may_contain"
+        UNDETECTED = "not_detected_in_known_ingredients"
+        UNKNOWN = "unknown"
+
+    ingredient = models.ForeignKey("Ingredient", related_name="allergen_findings", on_delete=models.CASCADE)
+    allergy = models.ForeignKey("profiles.Allergy", on_delete=models.PROTECT)
+    status = models.CharField(max_length=40, choices=Status, default=Status.UNKNOWN)
+    source = models.ForeignKey("nutrition.ScientificReference", on_delete=models.PROTECT)
+    source_url = models.URLField(max_length=500)
+    explanation = models.TextField()
+    reviewed = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ingredient", "allergy"], name="one_food_allergen"),
+            models.CheckConstraint(condition=models.Q(status__in=[
+                "contains", "may_contain", "not_detected_in_known_ingredients", "unknown"
+            ]), name="valid_allergen_status"),
+        ]
+
+
 class IngredientCategory(models.Model):
     name = models.CharField(max_length=100, unique=True)
     slug = models.SlugField(unique=True)

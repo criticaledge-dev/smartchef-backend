@@ -107,7 +107,9 @@ class CatalogEntry(models.Model):
 
 
 class Allergy(CatalogEntry):
-    pass
+    name_tr = models.CharField(max_length=120, blank=True)
+    name_en = models.CharField(max_length=120, blank=True)
+    is_group = models.BooleanField(default=False)
 
 
 class Intolerance(CatalogEntry):

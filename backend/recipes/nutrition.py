@@ -20,9 +20,7 @@ def unit(key):
     return "µg" if suffix == "ug" else suffix
 
 
-def recipe_nutrition(recipe, servings, *, include_optional=False, optional_positions=(), unit_system="us", lang="en"):
-    if type(servings) is not int or not 1 <= servings <= 20 or unit_system not in SYSTEMS:
-        raise ValueError("Invalid servings or measurement system.")
+def selected_lines(recipe, include_optional, optional_positions):
     lines = list(recipe.ingredients.all())
     selected = set(optional_positions)
     if selected - {line.position for line in lines if line.optional} or (include_optional and selected):
@@ -30,6 +28,13 @@ def recipe_nutrition(recipe, servings, *, include_optional=False, optional_posit
     included = [line for line in lines if not line.optional or include_optional or line.position in selected]
     if not included:
         raise ValueError("Select at least one ingredient.")
+    return included
+
+
+def recipe_nutrition(recipe, servings, *, include_optional=False, optional_positions=(), unit_system="us", lang="en"):
+    if type(servings) is not int or not 1 <= servings <= 20 or unit_system not in SYSTEMS:
+        raise ValueError("Invalid servings or measurement system.")
+    included = selected_lines(recipe, include_optional, optional_positions)
     with localcontext() as ctx:
         ctx.prec = 60
         return calculate(recipe, included, servings, unit_system, lang)

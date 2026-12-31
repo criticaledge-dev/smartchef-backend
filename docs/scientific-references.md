@@ -424,3 +424,24 @@ SR Legacy (Nisan 2018), kaynak kodu `usda-fdc`, CC0 1.0. Malzeme değerleri
 100 g içindir. Girilen miktar için aynı hazırlama durumundaki değer gramla
 çarpılıp 100'e bölünür. [Birimler, eşleştirmeler ve sınırlar](food-data-sources.md)
 ayrı belgelenmiştir. Katalog tek başına kullanıcının ne tükettiğini göstermez.
+
+## Alerjenler
+
+### Ürün kimliği ve belirsizlik
+
+USDA SR Legacy'deki [Sriracha 171186](https://fdc.nal.usda.gov/food-details/171186/nutrients)
+Pepper Tofu ve Spicy Broccoli Rice tariflerinde kullanılır. Üretici reçetesi yoktur.
+Genel bileşik ürün sınıfı, belirli bir alerjenin varlığı veya olası bulaşma için kanıt sağlamaz.
+[Kuru zenginleştirilmiş makarna 169736](https://fdc.nal.usda.gov/food-details/169736/nutrients)
+Tomato Basil Pasta'da kullanılır. [21 CFR 139.110(a)(1)](https://www.law.cornell.edu/cfr/text/21/139.110)
+yumurta akına izin verir. Ürünün kesin formülü bilinmediğinden vegan sonucu belirsizdir.
+Bu taramadaki may_contain, ürün sınıfına bağlı olası bileşeni gösterir.
+Üretici tarafından doğrulanmış iz miktar bildirimi değildir.
+601 FDC kaydı ürün kimliğine, kalan 19 kayıt yerel demo adına dayanır.
+Kaynak ve kural eşleşmesi tek başına etiket veya laboratuvar doğrulaması sağlamaz.
+
+- [Tarım ve Orman Bakanlığı etiketleme kılavuzu](https://ordu.tarimorman.gov.tr/Belgeler/G%C4%B1da%20ve%20Yem/GIDA%20ET%C4%B0KETLEME%20VE%20T%C3%9CKET%C4%B0C%C4%B0LER%C4%B0%20B%C4%B0LG%C4%B0LEND%C4%B0RME%20Y%C3%96NETMEL%C4%B0%C4%9E%C4%B0%20HAKKINDA%20KILAVUZ.pdf) ve [AB 1169/2011 Ek II ve XIV](https://eur-lex.europa.eu/eli/reg/2011/1169/oj/eng) 14 grubu, istisnaları ve enerji katsayılarını açıklar. Sülfit eşiği ürün analizi gerektirir. Kaynak belgesi incelemesi ürün doğrulaması değildir.
+- [AB 828/2014](https://eur-lex.europa.eu/eli/reg_impl/2014/828/oj) uyarınca glutensiz beyanı için nihai üründe en çok 20 mg/kg ve yulafta ayrıca üretim kontrolleri gerekir. Buğday seçimi bağımsızdır. [Süt proteini ve laktoz](https://www.cuh.nhs.uk/patient-information/milk-allergy/) ayrı değerlendirilir.
+- [AB 1924/2006 eki](https://eur-lex.europa.eu/eli/reg/2006/1924/oj) temelinde protein enerjisi toplam enerjinin en az %20'si (4 kcal/g), katı gıda için yağ en çok 3 g/100 g. Yağ ölçütü pişirme öncesi katı karışım ön taramasıdır. İçecekler, pişmiş ürün veya etiket beyanı için kullanmayın. Eksik değerler belirsiz kalır.
+- [Beslenme örüntüleri](https://www.mayoclinic.org/healthy-lifestyle/nutrition-and-healthy-eating/in-depth/vegetarian-diet/art-20046446) için tek tarif günlük programı doğrulamaz. Keto, düşük karbonhidrat, Akdeniz ve paleo seçimlerinde tek tariften kesin karar çıkmaz. Kişisel günlük ve öğün hedefleri ayrı karşılaştırılır.
+- [Yoğurt](https://www.law.cornell.edu/cfr/text/21/131.200) ve [makarna](https://www.law.cornell.edu/cfr/text/21/139.110) standartları ürün kimliğine yardımcı olur. [HAK](https://www.hak.gov.tr/akredite-kuruluslar) ve [OU](https://oukosher.org/blog/news/kosher-sensitive-ingredients-in-the-dairy-industry/) kaynakları belge kapsamı ve katkıların kökeniyle sınırlıdır. Etiketi ve çapraz bulaşmayı ayrıca kontrol edin.

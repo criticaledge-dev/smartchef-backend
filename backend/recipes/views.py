@@ -1,4 +1,6 @@
 from django.db import transaction
+from django.views.decorators.cache import never_cache
+from django.utils.decorators import method_decorator
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, serializers
@@ -37,6 +39,11 @@ class ScaleRecipe(generics.GenericAPIView):
             raise serializers.ValidationError({"language": "Use tr or en."})
         lines = RecipeIngredient.objects.select_related("ingredient__nutrition").prefetch_related(
             "ingredient__translations")
+        if getattr(self, "compatibility", False):
+            from ingredients.allergens import evidence_rows
+
+            lines = lines.select_related("ingredient__assessment__source").prefetch_related(
+                Prefetch("ingredient__allergen_findings", queryset=evidence_rows().queryset))
         recipe = get_object_or_404(accessible(request.user).prefetch_related(
             Prefetch("ingredients", queryset=lines)), pk=pk)
         default = None
@@ -49,7 +56,25 @@ class ScaleRecipe(generics.GenericAPIView):
         return Response(scale_recipe(recipe, servings, profile_servings=default, unit_system=system, lang=lang))
 
 
+def optional_selection(params):
+    flag = params.get("include_optional", "false")
+    if flag not in ("true", "false"):
+        raise serializers.ValidationError({"include_optional": "Use true or false."})
+    positions = []
+    if "optional_positions" in params:
+        raw = params["optional_positions"].split(",")
+        if len(raw) > 100 or any(not s.isascii() or not s.isdigit() or len(s) > 5 for s in raw):
+            raise serializers.ValidationError({"optional_positions": "Use comma-separated positions."})
+        positions = list(map(int, raw))
+        if len(set(positions)) != len(positions):
+            raise serializers.ValidationError({"optional_positions": "Duplicate position."})
+    return flag == "true", positions
+
+
+@method_decorator(never_cache, name="dispatch")
 class RecipeNutrition(ScaleRecipe):
+    compatibility = False
+
     def get(self, request, pk):
         params = request.query_params
         allowed = {"servings", "include_optional", "optional_positions", "unit_system", "language",
@@ -60,21 +85,20 @@ class RecipeNutrition(ScaleRecipe):
         meal = params.get("meal_type")
         if meal is not None and meal not in MealType.values:
             raise serializers.ValidationError({"meal_type": MealType.values})
-        flag = params.get("include_optional", "false")
-        if flag not in ("true", "false"):
-            raise serializers.ValidationError({"include_optional": "Use true or false."})
-        positions = []
-        if "optional_positions" in params:
-            raw = params["optional_positions"].split(",")
-            if len(raw) > 100 or any(not s.isascii() or not s.isdigit() or len(s) > 5 for s in raw):
-                raise serializers.ValidationError({"optional_positions": "Use comma-separated positions."})
-            positions = list(map(int, raw))
-            if len(set(positions)) != len(positions):
-                raise serializers.ValidationError({"optional_positions": "Duplicate position."})
+        include_all, positions = optional_selection(params)
         recipe, servings, default, system, lang = self.inputs(request, pk)
+        if self.compatibility:
+            from .compatibility import evaluate
+
+            try:
+                return Response(evaluate(recipe, request.user, include_optional=include_all,
+                                         optional_positions=positions, lang=lang, servings=servings or default,
+                                         unit_system=system, day=day, meal_type=meal))
+            except ValueError as error:
+                raise serializers.ValidationError({"detail": str(error)}) from None
         try:
             result = recipe_nutrition(recipe, servings or default or recipe.default_servings,
-                                      include_optional=flag == "true", optional_positions=positions,
+                                      include_optional=include_all, optional_positions=positions,
                                       unit_system=system, lang=lang)
         except ValueError as error:
             raise serializers.ValidationError({"detail": str(error)}) from None

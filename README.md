@@ -830,3 +830,15 @@ besinler bağımsız değerlendirilir. Bilinen sıfır, eksik veri anlamına gel
   Doğrulama hataları alan sözlüğü, `detail`, `non_field_errors` veya
   mesaj dizisi olabilir. 204 ve çıkıştaki 403 boş gövde dönebilir.
 - [Aşama 4 denetimi ve kalan işler](docs/phase-4-audit.md)
+
+## Aşama 5.7 — Kişisel tarif uyumluluğu
+
+Mevcut kataloğu yükledikten sonra `docker compose exec api python manage.py migrate` ve
+`docker compose exec api python manage.py review_ingredients` çalıştırın. İkinci komut mevcut değerlendirmeleri korur.
+JWT ile `GET /api/v1/ingredients/{id}/allergens/?lang=tr` ve
+`GET /api/v1/recipes/{id}/compatibility/?lang=en` kullanılabilir.
+Zorunlu malzemeler her zaman dahildir. Tüm ekler için `include_optional=true`,
+belirli ekler için `optional_positions=3,5` kullanın. Sonucu değişiklikten sonra yeniden çağırın.
+`compatible` yalnızca kaydedilmiş kısıtlar ve bilinen içerik için geçerlidir.
+Gıda güvenliği garantisi vermez. Güncel etiketi ve çapraz bulaşma riskini ayrıca kontrol edin.
+[Kapsam ve ölçütler](docs/scientific-references.md#alerjenler)

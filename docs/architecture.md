@@ -96,3 +96,27 @@ have their own write paths.
 The demo uses port 5003. The API exposes GET /health/ with HTTP 200 for a successful PostgreSQL probe and 503 on connection failure. See the [Phase 4 audit](phase-4-audit.md) for test coverage and limitations.
 
 Cloud hosting is deferred. Local development requires no cloud account.
+
+## Tarif uyumluluğu
+
+`profiles.Allergy` içinde 14 grup ve ayrı buğday seçimi bulunur. Yeni bireysel kodun
+bulgusu yoksa API unknown döndürür. `ingredients/identity_review.csv` kaynak kimliği
+ve tam ürün adıyla eşleşir. Demo kayıtlarında yerel slug ve ad kullanılır.
+`review_ingredients` tek işlemde FoodAssessment ve malzeme/alerjen başına benzersiz
+AllergenFinding oluşturur. Yeni kimlikleri benzer adlarla eşleştirmez.
+USDA kaydı ürün adının kaynağıdır. Besin miktarları alerjen kanıtı olarak kullanılmaz.
+
+`recipes.compatibility.evaluate` mevcut DietaryPreferences, tarif etkileşimleri ve
+besin motorunu okur. HTTP katmanı önce aktif sistem tarifleri ve sahibinin aktif
+tarifleriyle sınırlar. İlişkiler toplu yüklenir. Besin ve uyumluluk aynı satırları kullanır.
+Tercih eksikliği, tanımlanamayan içerik veya kesin bir kısıt için eksik kanıt
+uncertain üretir. Kesin ihlal önceliklidir. Yalnızca compatible sonuçlar ve
+kullanıcının öneriye kapatmadığı tarifler aday olabilir. Favoriler, sevilmeyenler,
+mutfaklar ve preferred seçimleri kesin kararı değiştirmez. Flexitarian et tüketimini
+esnek sinyal olarak bildirir. Helal ve koşer için sertifika doğrulanamazsa kesin
+uyum verilmez. Sonuç kullanıcılar arasında önbelleğe alınmamalıdır.
+
+620 kaydın 539'unda kimlik değerlendirmesi tamamlandı. 81 kayıt incelenemeyen
+bileşime sahip. Toplam 111 kaydın kökeni belirsiz. 9.300 bulgunun 182'si contains,
+63'ü may_contain, 3.141'i unknown ve 5.914'ü not_detected_in_known_ingredients.
+Son durum yalnızca bilinen bileşenlerle sınırlıdır. Üretici analizi anlamına gelmez.

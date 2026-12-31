@@ -40,6 +40,8 @@ function Invoke-SmartChefUsda {
 Invoke-SmartChefUsda --help
 Invoke-SmartChefUsda --dry-run --limit 600
 Invoke-SmartChefUsda --limit 600 --batch-size 250
+Invoke-SmartChefUsda --fdc-id 173904 --dry-run
+Invoke-SmartChefUsda --fdc-id 173904
 ```
 
 Deneme veritabanına yazmaz. Varsayılan seçim 500 kayıttır. Tüm SR Legacy
@@ -107,6 +109,10 @@ ID ve birimleri, kategori kurallarını ve çevrimdışı testleri inceleyin.
 Ardından deneme ve gerçek aktarımı aynı seçimle tekrarlayın.
 
 ## İlk doğrulama
+
+Aşama 5.6'da ilk 600 seçiminin sırası korundu. Ayrı FDC seçimiyle
+173904 eklendi. [Kapsam raporunda](nutrition-coverage.md) 601 besin kaydı
+ve ilave şekerin eksik kalma nedeni yer alır.
 
 7.793 kaynak gıdadan 600'ü seçildi. Bunlardan biri mevcut kayda bağlandı.
 17 kategoride toplam 619 yerel malzeme oluştu. Tekrar aktarım 600 kaydı

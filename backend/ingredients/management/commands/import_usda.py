@@ -18,12 +18,13 @@ class Command(BaseCommand):
         selection = parser.add_mutually_exclusive_group()
         selection.add_argument("--limit", type=int, default=500)
         selection.add_argument("--all", action="store_true")
+        selection.add_argument("--fdc-id", help="Only import this exact SR Legacy FDC ID.")
 
     def handle(self, **options):
         dry = options["dry_run"]
         try:
             result = import_usda(options["archive"], dry_run=dry, batch_size=options["batch_size"],
-                                 limit=None if options["all"] else options["limit"])
+                                 limit=None if options["all"] else options["limit"], fdc_id=options["fdc_id"])
         except (OSError, BadZipFile, CSVError, ValueError, DatabaseError) as error:
             raise CommandError(f"Import aborted, no changes saved: {error}") from error
         summary = " ".join(f"{key}={result[key]}" for key in

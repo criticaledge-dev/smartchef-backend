@@ -1,9 +1,9 @@
-"""Original SmartChef dishes. Integers are FDC IDs. Strings refer to demo slugs."""
+"""Original SmartChef dishes. All ingredient references are USDA FDC IDs."""
 FOODS = {
     "egg": 171287, "tomato": 170457, "oil": 171413, "paprika": 171329, "onion": 170000,
     "tofu": 172475, "rice_cooked": 168878, "garlic": 169230, "lemon": 167747, "salt": 173468,
     "red_lentils": 174284, "carrot": 170393, "water": 174158, "potato": 170026,
-    "oats": "oats", "banana": 173944, "yogurt": 171284, "apple": 171688, "milk": 172217,
+    "oats": 173904, "banana": 173944, "yogurt": 171284, "apple": 171688, "milk": 172217,
     "chicken": 171077, "lentils_boiled": 172421, "chickpeas_boiled": 173757,
     "bulgur": 170688, "dill": 172233, "bread": 172688, "feta": 173420, "arugula": 169387,
     "spinach": 168462, "pasta": 169736, "basil": 172232, "broccoli": 170379,

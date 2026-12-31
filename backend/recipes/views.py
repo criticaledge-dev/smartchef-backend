@@ -14,10 +14,13 @@ from .serializers import Detail, RecipeInput, Summary
 from .personal import accessible, visible
 from profiles.models import UserProfile
 from .scaling import SYSTEMS, scale_recipe
+from .nutrition import personalize, recipe_nutrition
+from nutrition.plan_views import requested_date
+from profiles.models import MealType
 
 
 class ScaleRecipe(generics.GenericAPIView):
-    def get(self, request, pk):
+    def inputs(self, request, pk):
         params = request.query_params
         if any(len(params.getlist(k)) != 1 for k in ("servings", "unit_system", "language", "lang") if k in params):
             raise serializers.ValidationError({"detail": "Duplicate parameter."})
@@ -39,7 +42,45 @@ class ScaleRecipe(generics.GenericAPIView):
         default = None
         if servings is None:
             default = UserProfile.objects.filter(user=request.user).values_list("default_servings", flat=True).first()
+        return recipe, servings, default, system, lang
+
+    def get(self, request, pk):
+        recipe, servings, default, system, lang = self.inputs(request, pk)
         return Response(scale_recipe(recipe, servings, profile_servings=default, unit_system=system, lang=lang))
+
+
+class RecipeNutrition(ScaleRecipe):
+    def get(self, request, pk):
+        params = request.query_params
+        allowed = {"servings", "include_optional", "optional_positions", "unit_system", "language",
+                   "lang", "meal_type", "date", "format"}
+        if set(params) - allowed or any(len(params.getlist(k)) != 1 for k in params):
+            raise serializers.ValidationError({"detail": "Unknown or repeated parameter."})
+        day = requested_date(params)
+        meal = params.get("meal_type")
+        if meal is not None and meal not in MealType.values:
+            raise serializers.ValidationError({"meal_type": MealType.values})
+        flag = params.get("include_optional", "false")
+        if flag not in ("true", "false"):
+            raise serializers.ValidationError({"include_optional": "Use true or false."})
+        positions = []
+        if "optional_positions" in params:
+            raw = params["optional_positions"].split(",")
+            if len(raw) > 100 or any(not s.isascii() or not s.isdigit() or len(s) > 5 for s in raw):
+                raise serializers.ValidationError({"optional_positions": "Use comma-separated positions."})
+            positions = list(map(int, raw))
+            if len(set(positions)) != len(positions):
+                raise serializers.ValidationError({"optional_positions": "Duplicate position."})
+        recipe, servings, default, system, lang = self.inputs(request, pk)
+        try:
+            result = recipe_nutrition(recipe, servings or default or recipe.default_servings,
+                                      include_optional=flag == "true", optional_positions=positions,
+                                      unit_system=system, lang=lang)
+        except ValueError as error:
+            raise serializers.ValidationError({"detail": str(error)}) from None
+        result["servings_source"] = "request" if servings else "profile" if default else "recipe"
+        personalize(result, request.user, day, meal)
+        return Response(result)
 
 
 def detail(user, pk, lang):

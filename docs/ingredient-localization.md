@@ -87,6 +87,10 @@ kullanılmamalıdır. Arama, tekilleştirme ve sınırlama PostgreSQL'de yapıl�
 
 ## Doğrulama ve sınırlar
 
+5.6 güncellemesinde FDC 173904 eklendi. Katalogda her dilde 620 ad ve
+toplam 189 etkin takma ad vardır. `rolled oats` ve `kuru yulaf ezmesi`
+aramaları bu kaydı bulur. Demo `oats` ayrı bir sonuçtur.
+
 30 Aralık 2026 tarihinde 619 malzemenin tamamında hem Türkçe hem
 İngilizce ad bulundu. 1.238 çevirinin tamamı beklemede. 183 etkin
 takma ad, 17 kategori ve 10 hazırlama durumu var. Tekrar aktarım

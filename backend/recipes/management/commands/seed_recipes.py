@@ -5,7 +5,7 @@ from django.db import transaction
 
 from ingredients.models import Ingredient, IngredientNutrition
 from ingredients.usda import SOURCE
-from recipes.models import Recipe
+from recipes.models import Recipe, RecipeIngredient
 from recipes.samples import FOODS, RECIPES
 from recipes.serializers import RecipeInput
 
@@ -15,14 +15,11 @@ def resolve_foods():
         source_name=SOURCE, source_food_id__in=[str(v) for v in FOODS.values() if isinstance(v, int)],
         ingredient__is_active=True
     ).values_list("source_food_id", "ingredient_id"))
-    demo = dict(Ingredient.objects.filter(
-        slug__in=[v for v in FOODS.values() if isinstance(v, str)], is_active=True
-    ).values_list("slug", "pk"))
     resolved = {}
     for key, ref in FOODS.items():
-        pk = usda.get(str(ref)) if isinstance(ref, int) else demo.get(ref)
+        pk = usda.get(str(ref))
         if not pk:
-            raise CommandError(f"Missing active ingredient {key} ({ref}). Seed demos and import the 600 USDA foods.")
+            raise CommandError(f"Missing active ingredient {key} ({ref}). Import 600 USDA foods and --fdc-id 173904.")
         resolved[key] = pk
     return resolved
 
@@ -42,15 +39,24 @@ def payload(sample, foods):
 
 
 class Command(BaseCommand):
-    help = "Create missing SmartChef recipes using exact FDC IDs and demo slugs."
+    help = "Seed SmartChef recipes by FDC ID and repair original system demo oat lines."
 
     @transaction.atomic
     def handle(self, **options):
         foods = resolve_foods()
         added = 0
+        relinked = 0
         for sample in RECIPES:
             pk = uuid5(NAMESPACE_URL, "smartchef:recipe:" + sample["key"])
             if Recipe.objects.filter(pk=pk, is_system=True).exists():
+                # Preserve line IDs and their step links. Only repair the two original demo lines.
+                if sample["key"] in ("banana-oats", "yogurt-bowl"):
+                    position, grams = (1, 100) if sample["key"] == "banana-oats" else (3, 50)
+                    relinked += RecipeIngredient.objects.filter(
+                        recipe_id=pk, recipe__is_system=True, recipe__creator=None, recipe__source="SmartChef",
+                        ingredient__slug="oats", ingredient__nutrition=None, position=position,
+                        quantity=grams, unit="g", grams=grams, optional=False,
+                    ).update(ingredient_id=foods["oats"])
                 continue
             serializer = RecipeInput(data=payload(sample, foods))
             if not serializer.is_valid():
@@ -58,3 +64,4 @@ class Command(BaseCommand):
             serializer.save(id=pk, is_system=True)
             added += 1
         self.stdout.write(f"Created {added} recipes. Skipped {len(RECIPES) - added}.")
+        self.stdout.write(f"Relinked {relinked} system oat lines.")

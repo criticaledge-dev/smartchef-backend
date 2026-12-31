@@ -283,14 +283,16 @@ ile [demo eşleştirme incelemesi](docs/ingredient-reconciliation.md) ayrı belg
 
 Yeni kurulumda önce ortamı hazırlayın. Aşağıdaki komutlar repo kökünde
 çalışır. USDA komutu için [SR Legacy arşivini indirin](docs/food-data-sources.md#kurulum).
-İlk kurulum tamamlandıysa mevcut kataloğa yalnızca `migrate` ve
-`seed_recipes` uygulamak yeterlidir. Komutları güncel imajla çalıştırın.
+600 kaydı olan mevcut kurulumda migration sonrasında yalnızca aşağıdaki
+`--fdc-id 173904` aktarımını, çeviri aktarımını ve tarif seed'ini çalıştırın.
+Bu üç komutu aynı sırada tekrarlayabilirsiniz.
 
 ```powershell
 docker compose up -d --build --wait
 docker compose exec api python manage.py migrate
 docker compose exec api python manage.py seed_ingredients
 docker compose run --rm --no-deps -T -v "$($PWD.Path)/data:/data:ro" api python manage.py import_usda --limit 600
+docker compose run --rm --no-deps -T -v "$($PWD.Path)/data:/data:ro" api python manage.py import_usda --fdc-id 173904
 docker compose exec api python manage.py ingredient_translations import
 docker compose exec api python manage.py seed_recipes
 docker compose exec api python manage.py test recipes
@@ -300,10 +302,10 @@ Tarifler, kimlik doğrulama, profil ve malzeme kataloğu aynı Django
 API'sinde `http://127.0.0.1:8000/api/v1/` altında çalışır. Tüm kişisel
 isteklerde aynı oturumun JWT erişim anahtarını kullanabilirsiniz.
 
-20 özgün sistem tarifini oluşturan komut, mevcut tarifleri değiştirmeden
-tekrar çalışır. Eksik veya pasif malzemede aktarım durur. USDA eşleşmeleri
-FDC kimliğine, katalogda tam karşılığı olmayan yulaf ise demo slug'ına
-dayanır. Menemen ve Pepper Tofu, katalogdaki toz kırmızı biberle uyarlanmıştır.
+20 sistem tarifi malzemeleri FDC kimliğiyle çözer. Eksik veya pasif malzemede
+aktarım durur. Seed, Muzlu Yulaf ve Elmalı Yoğurt Kasesi'ndeki özgün demo
+yulaf satırlarını kuru ezmeye bağlar. Kullanıcı tarifleri demo kaydını korur.
+Menemen ve Pepper Tofu, katalogdaki toz kırmızı biberle uyarlanmıştır.
 Etiketler örnek menü sınıflandırmalarıdır. Besin veya alerjen doğrulaması yapılmaz.
 
 ### Tarif API'si
@@ -396,6 +398,35 @@ sütünde hacimden hesaplanan gramın yaklaşık olduğunu
 `conversion_source.approximate` gösterir. Güncellemede `migrate` iki
 sistem tarifindeki yumurta boyutunu belirtir. Ardından `seed_recipes`
 komutunu tekrar çalıştırabilirsiniz.
+
+## Tarifin besin değerleri
+
+Ana API imajını güncelledikten sonra `docker compose exec api python manage.py migrate`
+çalıştırın. JWT ile `GET /api/v1/recipes/<uuid>/nutrition/?servings=4&meal_type=lunch&date=2026-12-30`
+isteği gönderin. Görünür sistem tarifleri ve kendi aktif tarifleriniz desteklenir.
+Porsiyon önceliği istek (1–20 tam sayı), profil ve tariftir. Dil ve ölçü
+parametreleri scale çağrısıyla aynıdır.
+
+Varsayılan seçim zorunlu satırlardır. Tüm seçenekler için `include_optional=true`
+veya seçili ekler için `optional_positions=3,5` kullanın. Sayılar detay
+yanıtındaki malzeme `position` alanlarıdır. Menemen için `optional_positions=6`
+tuzu ekler. Geçersiz seçimler, tekrarlı alanlar ve boş karışım 400 döndürür.
+
+- `total_nutrition`, `per_serving_nutrition` ve `per_100g_nutrition` 24 alan
+  içerir. Sonuncusu pişirme öncesi malzeme karışımına aittir. Ondalık
+  metinleri hesaplama sırasında koruyun. Birimleri `data_completeness` verir.
+- `ingredient_breakdown` içinde her satırın katkısı, hazırlama durumu,
+  gram kaynağı ve varsa FDC bağlantısı bulunur. `missing_data` eksik
+  satır konumlarını besin bazında gruplar. Bilinen değerlerin seçilen
+  porsiyon sayısındaki toplamı `known_subtotals` içindedir.
+- `daily_target_comparison` ve `meal_target_comparison` bir porsiyonu
+  karşılaştırır. Porsiyon sayısını artırmak toplamı değiştirir. Profil
+  eksikse karşılaştırmalar null olur. Öğün seçimi için profilin öğün
+  kodlarını kullanın. `date` mevcut profilin haftalık spor takvimini seçer.
+  Öğün programında bulunmayan öğün uyarı verir.
+- [Hesap yöntemi](docs/scientific-references.md#tarif-besin-hesabı) ve [24 alanın kapsamı](docs/nutrition-coverage.md)
+  eksik alanları ve karşılaştırma sınırlarını açıklar.
+  Test komutu `docker compose exec api python manage.py test recipes.test_nutrition`.
 
 ## Tarif etkileşimleri ve pişirme geçmişi
 

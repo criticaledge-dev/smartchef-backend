@@ -76,6 +76,35 @@ class CatalogTests(APITestCase):
         self.assertCountEqual(prefs.ingredient_choices.values_list("ingredient_id", "kind"), links)
         self.assertEqual(self.client.get(ROOT + "categories/").json()[0]["slug"], "bakery")
 
+    def test_exact_import_keeps_demo_and_unknown_added_sugar(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "test.zip"
+            with ZipFile(archive()) as source, ZipFile(path, "w") as target:
+                for key in source.namelist():
+                    data = source.read(key).decode()
+                    if key.endswith("/food.csv"):
+                        data += '173904,sr_legacy_food,"Cereals, oats, regular and quick, not fortified, dry",8\n'
+                    elif key.endswith("/nutrient.csv"):
+                        data += "2000,G\n1235,G\n"
+                    elif key.endswith("/food_nutrient.csv"):
+                        data += "173904,1008,379\n173904,2000,0.99\n173904,1003,13.15\n"
+                    target.writestr(key, data)
+            with self.assertRaises(CommandError):
+                call_command("import_usda", "--archive", str(path), "--fdc-id", "9999999")
+            for _ in range(2):
+                call_command("import_usda", "--archive", str(path), "--fdc-id", "173904", stdout=StringIO())
+                call_command("ingredient_translations", "import", stdout=StringIO())
+            record = IngredientNutrition.objects.get()
+            self.assertEqual(record.source_food_id, "173904")
+            self.assertEqual(record.energy_kcal, 379)
+            self.assertEqual(record.total_sugars_g, Decimal("0.99"))
+            self.assertIsNone(record.added_sugars_g)
+            self.assertFalse(Ingredient.objects.filter(slug="oats", nutrition__isnull=False).exists())
+            self.assertEqual(record.ingredient.translations.count(), 2)
+            for name in ("rolled oats", "kuru yulaf ezmesi"):
+                response = self.client.get(ROOT + "autocomplete/", {"q": name})
+                self.assertIn(record.ingredient_id, [r["id"] for r in response.json()])
+
     def test_command_dry_run_and_limit(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "sample.zip"

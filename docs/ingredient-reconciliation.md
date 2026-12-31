@@ -18,7 +18,7 @@ Hiçbir aday otomatik bağlanmadı. Demo kimlikleri ve tercihler korundu.
 | egg | 171287 bütün taze çiğ, 173424 katı haşlanmış | Düşük | Tür, sarı veya ak ve pişirme bilgisi isteyin. |
 | garlic | 169230 çiğ | Orta | Taze diş ve toz farklıdır. Önce ürün biçimini doğrulayın. |
 | milk | 172217 tam yağlı sıvı, vitamin ilavesiz | Düşük | Hayvan türü, yağ oranı ve zenginleştirme sorulmalı. |
-| oats | 173904* kuru, 173905* suyla pişmiş tuzsuz | Düşük | Yerel eşdeğer yok. Tür ve hazırlama netleşince adayı ayrıca içe aktarın. |
+| oats | 173904 kuru, 173905* suyla pişmiş tuzsuz | Genel demo için düşük | Aşama 5.6'da yalnız iki sistem tarifinin kuru girdisi 173904 ile ilişkilendirildi. Demo ayrı tutuldu. |
 | onion | 170000 çiğ, 170001* tuzsuz haşlanmış | Orta | Soğan türü ve pişirme bilinmiyor. Çiğ seçimini doğrulayın. |
 | peanut | 172430 çiğ, tüm çeşitler | Orta | Kavurma ve tuz bilgisi eksik. Çiğ kullanım için onay alın. |
 | red-lentils | 174284 pembe veya kırmızı çiğ, 172421 haşlanmış genel mercimek | Düşük | Haşlanmış adayın rengi bilinmiyor. Onu kırmızı kabul etmeyin. |

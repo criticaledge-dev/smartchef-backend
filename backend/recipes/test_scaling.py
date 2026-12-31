@@ -160,11 +160,22 @@ class ScaleTests(APITestCase):
 
     def test_seed_and_queries(self):
         for key, ref in FOODS.items():
-            food = Ingredient.objects.create(name=key, slug=key)
+            food = Ingredient.objects.create(name=key, slug=f"usda-{ref}")
             if isinstance(ref, int):
                 IngredientNutrition.objects.create(ingredient=food, source_food_id=str(ref), source_name=SOURCE,
                                                     dataset_type=DATASET, dataset_version=VERSION)
         call_command("seed_recipes", stdout=StringIO())
+        dry = Ingredient.objects.get(nutrition__source_food_id="173904")
+        demo = Ingredient.objects.create(slug="oats", name="Oats")
+        self.line(100, "g", grams=100)
+        self.recipe.ingredients.update(ingredient=demo)
+        rows = RecipeIngredient.objects.filter(recipe__is_system=True, ingredient=dry)
+        ids = set(rows.values_list("pk", flat=True))
+        self.assertEqual(len(ids), 2)
+        rows.update(ingredient=demo)
+        call_command("seed_recipes", stdout=StringIO())
+        self.assertSetEqual(set(rows.values_list("pk", flat=True)), ids)
+        self.assertEqual(self.recipe.ingredients.get().ingredient_id, demo.pk)
         saved = list(RecipeIngredient.objects.order_by("pk").values())
         call_command("seed_recipes", stdout=StringIO())
         self.assertEqual(saved, list(RecipeIngredient.objects.order_by("pk").values()))

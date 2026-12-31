@@ -1,5 +1,47 @@
 # SmartChef enerji tahminleri
 
+## Tarif besin hesabı
+
+[FoodData Central](https://fdc.nal.usda.gov/) ve
+[USDA SR Legacy](https://fdc.nal.usda.gov/data-documentation.html#sr-legacy)
+kaynakları `usda-fdc` ve `usda-sr-legacy` kodlarıyla izlenir.
+[Katalog eşlemeleri](food-data-sources.md) ile aynı 24 alan kullanılır.
+Satırın doğrudan bağlı olduğu hazırlama durumunda 100 g başına değer,
+satır gramıyla çarpılıp 100'e bölünür. Enerji USDA kaydından gelir.
+Tarifin özgün toplamı hedef kişi sayısıyla çarpılıp başlangıç kişi
+sayısına bölünür. Kişi başı sonuç özgün toplamın başlangıç kişi sayısına
+bölümüdür. Decimal hesaplama hassasiyeti 60 anlamlı basamaktır.
+
+100 g temeli seçilen bileşenlerin tarife girdikleri hallerdeki karışımıdır.
+Pişmiş pirinç kendi pişmiş kaydını kullanır. Nihai yemek ağırlığı, su veya
+vitamin kaybı ve yağ emilimi tahmin edilmez. Eksik gramda toplam ağırlık
+ve 100 g sonuçları null olur. Bilinen ağırlıkta eksik besin yalnızca o
+alanı etkiler. `complete` tüm satırların bilindiğini, `partial` bazı
+satırların bilindiğini, `unavailable` hiçbirinin bilinmediğini gösterir.
+Kapsam satır sayısına dayanır. Ölçülmüş sıfır bilinen değerdir.
+
+Hedef yüzdesi bir porsiyonun tam değeri × 100 / pozitif hedeftir.
+Minimum için alt sınıra, maksimum için üst sınıra göre oran verilir.
+Katı sınırda eşitlik sınırın altında kalmaz. Günlük makro aralığı
+mevcut AMDR ve gram başına enerji katsayılarıyla günlük enerjinin payı
+olarak gösterilir. Bilinmeyen miktar veya hedefsiz alanda yüzde null kalır.
+Bu karşılaştırmalar günlük tüketim veya kalan bütçe değildir.
+
+20 tarifte enerji ve üç makro tamdır. [Alan ve tarif bazında kapsam](nutrition-coverage.md)
+ilave şekerin kaynakta bulunmamasını ve kuru yulaf eşleştirmesini açıklar.
+
+Bağımsız kontrol için Nisan 2018 arşivinin food_nutrient.csv dosyasındaki
+1008, 1003, 1005 ve 1004 kodları kullanıldı. Malzeme miktarları ve
+kaynak değerleri `recipes/test_nutrition.py` içinde sabittir.
+İki kişilik tariflerde her sütunun gramla ağırlıklandırılmış toplamı
+200'e bölündü. Servis üç kişiye ölçeklendiğinde aynı kişi başı değerleri verdi.
+
+| Kişi başı | kcal | Protein g | Karbonhidrat g | Yağ g |
+|---|---:|---:|---:|---:|
+| Menemen | 242,36 | 14,5714 | 10,8694 | 16,0189 |
+| Pepper Tofu | 534,52 | 35,9087 | 53,02725 | 22,40815 |
+| Mercimek Çorbası | 306,95 | 16,26975 | 48,1665 | 6,5545 |
+
 ## Porsiyon ve ölçü dönüşümü
 
 SmartChef her satır için orijinal miktarı hedef kişi sayısıyla çarpar ve

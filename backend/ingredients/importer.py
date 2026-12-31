@@ -58,10 +58,15 @@ def apply_batch(keys, foods, values, categories, dry_run):
     return counts
 
 
-def import_usda(path, *, limit=None, batch_size=250, dry_run=False):
+def import_usda(path, *, limit=None, batch_size=250, dry_run=False, fdc_id=None):
     if batch_size < 1 or (limit is not None and limit < 1):
         raise ValueError("Limit and batch size must be positive.")
     foods, values = read_catalog(path)
+    if fdc_id is not None:
+        if fdc_id not in values:
+            raise ValueError("Requested FDC ID has no usable SR Legacy record.")
+        if fdc_id == "173904" and foods[fdc_id][0] != "Cereals, oats, regular and quick, not fortified, dry":
+            raise ValueError("Unexpected SR Legacy description for FDC 173904.")
     counts = Counter(skipped=len(foods) - len(values))
     # Parse before locking. Roll back all batches if any write fails.
     with transaction.atomic():
@@ -69,7 +74,7 @@ def import_usda(path, *, limit=None, batch_size=250, dry_run=False):
         if not dry_run:
             rows = rows.select_for_update()
         categories = {c.slug: c for c in rows}
-        selected = list(islice(ranked(foods, values), limit))
+        selected = [fdc_id] if fdc_id is not None else list(islice(ranked(foods, values), limit))
         missing = {foods[key][1] for key in selected} - categories.keys()
         if missing:
             raise ValueError(f"Missing categories: {sorted(missing)}. Run migrate first.")

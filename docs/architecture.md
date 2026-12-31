@@ -43,6 +43,22 @@ for chicken and egg dishes. Oven settings are separate from internal temperature
 
 ## Verification
 
+### Recipe nutrition
+
+The JWT view reuses the scale endpoint's account scope and input validation.
+The recipe, selected food variants, nutrient records and translations load
+in three queries. One profile lookup checks availability for personalization.
+The composition service uses the original line and the Decimal conversion
+service before applying the ingredient calculator. It accumulates each
+nutrient at base yield and divides once for the requested representation.
+Only included positions contribute to coverage and mass.
+
+The comparison layer resolves the selected weekday through the existing
+weekly plan, meal allocation and nutrient reference services. It reads the
+authenticated account on each request. The endpoint performs no intake,
+water, cooking event or calculation snapshot writes. Missing plan inputs
+produce warnings alongside the recipe composition.
+
 Migration 0004 scopes the large egg unit to two original system lines by
 recipe UUID, position, quantity, source and FDC identity. Milk uses the
 specific SR Legacy fluid ounce weight and the NIST volume factor at read

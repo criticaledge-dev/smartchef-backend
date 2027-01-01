@@ -8,6 +8,7 @@ from ingredients.localization import state_label
 from ingredients.usda import DATASET, SOURCE, VERSION
 
 D = Decimal
+CALCULATION_PRECISION = 60
 US_FL_OZ_ML = D("29.5735")
 MASS = {"mg": D("0.001"), "g": D(1), "kg": D(1000)}
 VOLUME = {"ml": 1, "cl": 10, "L": 1000, "tea_glass": 100, "water_glass": 200,
@@ -113,7 +114,7 @@ def scale_recipe(recipe, servings=None, *, profile_servings=None, unit_system="u
         raise ValueError("Servings must be an integer from 1 to 20.")
     items, missing, warnings = [], [], []
     with localcontext() as ctx:
-        ctx.prec = 50
+        ctx.prec = CALCULATION_PRECISION
         total = D(0)
         for line in recipe.ingredients.all():
             food = line.ingredient

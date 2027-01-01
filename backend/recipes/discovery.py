@@ -92,7 +92,12 @@ def parse(params):
                 raise ValidationError({key: "Unknown option."})
             value = items
         elif key in INTEGERS or key in NUMBERS or key == "min_average_rating":
-            pattern = r"[0-9]{1,9}" if key in INTEGERS else r"[0-9]{1,9}(?:\.[0-9]{1,10})?"
+            # Preserve the exact per-serving strings emitted by the nutrition endpoint.
+            pattern = r"[0-9]{1,9}"
+            if key in NUMBERS:
+                pattern = r"[0-9]{1,18}(?:\.[0-9]{1,60})?"
+            elif key == "min_average_rating":
+                pattern = r"[0-9]{1,9}(?:\.[0-9]{1,10})?"
             if not re.fullmatch(pattern, value):
                 raise ValidationError({key: "Expected a nonnegative number."})
             value = int(value) if key in INTEGERS else Decimal(value)

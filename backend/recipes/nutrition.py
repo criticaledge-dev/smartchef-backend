@@ -9,7 +9,7 @@ from nutrition.plan_views import plan_for
 from nutrition.services.nutrients import nutrient_targets
 from nutrition.services.target_constants import AMDR, KCAL_PER_GRAM
 
-from .scaling import SYSTEMS, convert, number
+from .scaling import CALCULATION_PRECISION, SYSTEMS, convert, number
 
 CORE = ("energy_kcal", "protein_g", "carbohydrate_g", "fat_g")
 MACROS = {field: field.removesuffix("_g") + "_grams" for field in CORE[1:]}
@@ -36,7 +36,7 @@ def recipe_nutrition(recipe, servings, *, include_optional=False, optional_posit
         raise ValueError("Invalid servings or measurement system.")
     included = selected_lines(recipe, include_optional, optional_positions)
     with localcontext() as ctx:
-        ctx.prec = 60
+        ctx.prec = CALCULATION_PRECISION
         return calculate(recipe, included, servings, unit_system, lang)
 
 

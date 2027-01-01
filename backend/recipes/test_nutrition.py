@@ -38,6 +38,24 @@ class NutritionTests(APITestCase):
         return self.recipe.ingredients.create(ingredient=food, position=pos, unit=unit,
                                               quantity=D(quantity), optional=optional)
 
+    def test_repeating_mass_matches_scaling(self):
+        self.recipe.default_servings = 3
+        self.recipe.save()
+        self.add(100, 120)
+        url = self.url.replace("/nutrition/", "/scale/")
+        scaled = self.client.get(url, {"servings": 7}).json()
+        nutrition = self.client.get(self.url, {"servings": 7}).json()
+        self.assertEqual(scaled["total_grams"], nutrition["total_grams"])
+        self.assertEqual(scaled["ingredients"][0]["scaled_grams"],
+                         nutrition["ingredient_breakdown"][0]["scaled_grams"])
+
+    def test_invalid_scaling_params(self):
+        self.add(100, 120)
+        for path in ("scale", "nutrition", "compatibility"):
+            url = self.url.replace("/nutrition/", f"/{path}/")
+            for query in ("serving=3", "lang=tr&language=en", "servings=2&servings=4"):
+                self.assertEqual(self.client.get(url + "?" + query).status_code, 400)
+
     def test_single(self):
         self.add(250, 200, 10)
         data = self.client.get(self.url).json()

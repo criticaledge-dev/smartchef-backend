@@ -79,6 +79,16 @@ class DiscoveryTests(APITestCase):
         self.query(1, include_ingredients=ids, include_optional="true")
         self.query(0, exclude_ingredients=self.milk.pk, include_optional="true")
 
+    def test_reuse_per_serving_value_as_exact_filter(self):
+        self.recipe.default_servings = 3
+        self.recipe.save()
+        result = self.client.get(f"{ROOT}{self.recipe.pk}/nutrition/").json()
+        kcal = result["per_serving_nutrition"]["energy_kcal"]
+        self.query(1, min_calories=kcal, max_calories=kcal)
+        self.query(0, min_calories="33.33333333333333333334")
+        bad = self.client.get(ROOT, {"min_calories": "0." + "1"*61})
+        self.assertEqual(bad.status_code, 400)
+
     def test_numeric(self):
         self.query(1, min_protein=4, max_protein=4, min_calories=50, max_calories=50, max_sodium=4)
         self.query(0, max_fiber=999)

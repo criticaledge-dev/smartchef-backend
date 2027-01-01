@@ -23,9 +23,13 @@ from profiles.models import MealType
 
 
 class ScaleRecipe(generics.GenericAPIView):
+    allowed_params = {"servings", "unit_system", "language", "lang", "format"}
+
     def inputs(self, request, pk):
         params = request.query_params
-        if any(len(params.getlist(k)) != 1 for k in ("servings", "unit_system", "language", "lang") if k in params):
+        if set(params) - self.allowed_params:
+            raise serializers.ValidationError({"detail": "Unknown parameter."})
+        if ("language" in params and "lang" in params) or any(len(params.getlist(k)) != 1 for k in params):
             raise serializers.ValidationError({"detail": "Duplicate parameter."})
         servings = params.get("servings")
         if servings is not None:
@@ -74,14 +78,11 @@ def optional_selection(params):
 
 @method_decorator(never_cache, name="dispatch")
 class RecipeNutrition(ScaleRecipe):
+    allowed_params = ScaleRecipe.allowed_params | {"include_optional", "optional_positions", "meal_type", "date"}
     compatibility = False
 
     def get(self, request, pk):
         params = request.query_params
-        allowed = {"servings", "include_optional", "optional_positions", "unit_system", "language",
-                   "lang", "meal_type", "date", "format"}
-        if set(params) - allowed or any(len(params.getlist(k)) != 1 for k in params):
-            raise serializers.ValidationError({"detail": "Unknown or repeated parameter."})
         day = requested_date(params)
         meal = params.get("meal_type")
         if meal is not None and meal not in MealType.values:

@@ -380,7 +380,11 @@ Tarifin mevcut detay yanıtı ve kayıtlı miktarlar korunur.
 Kişi sayısını önce `servings`, sonra profilin `default_servings` alanı,
 son olarak tarif belirler. 1–20 arası tam sayı kullanın. `servings_source`
 alanı `request`, `profile` veya `recipe` döner. Geçersiz miktar 400 döner.
-`language`, `lang` ve Accept-Language öncelik sırasıdır. Dil ölçüyü değiştirmez.
+Dil için `language` veya `lang` seçin. İkisini birlikte göndermek, bir alanı
+tekrarlamak veya tanımsız ölçekleme parametresi kullanmak 400 döndürür.
+Dil belirtilmezse Accept-Language kullanılır. Dil ölçüyü değiştirmez.
+Scale tüm satırları ölçekler. Toplam gramı besin hesabıyla karşılaştırmak için
+nutrition isteğinde aynı porsiyon ve birim sistemiyle `include_optional=true` kullanın.
 `unit_system` varsayılan olarak `us` değerini alır. `tr` ve `metric` de seçilebilir.
 
 Tarif satırlarında `mg`, `g`, `kg`, `ml`, `cl`, `L`, `tsp`, `dessert_tsp`,
@@ -868,6 +872,8 @@ Sınırlar dahildir. Tekrarlanan anahtarlar, çelişen sınırlar ve bilinmeyen 
 - Porsiyon başına enerji için `min_calories,max_calories` (kcal), besinler için
   `min_protein,max_protein,min_carbs,max_carbs,min_fat,max_fat,min_fiber,max_fiber` (g) kullanın.
   `max_sodium` mg, `max_saturated_fat` g alır. Eksik değerler sayısal filtreden geçmez.
+  Besin filtreleri en çok 18 tam ve 60 kesir basamağı kabul eder. Porsiyon
+  değerini doğrudan kullanacaksanız ondalık metni yuvarlamadan gönderin.
 - `compatible_only=true` veya `use_profile_preferences=true` kayıtlı tercihleri uygular.
   Eksik profil, belirsizlik ve kesin ihlal sonuçtan çıkarılır. `diet_type`, `exclude_allergens`
   ve `special_diets` yalnızca bu isteğe kısıt ekler. Eklenen özel diyetler kesin uygulanır.

@@ -43,6 +43,12 @@ for chicken and egg dishes. Oven settings are separate from internal temperature
 
 ## Verification
 
+[Phase 5 integration audit](phase-5-audit.md) records the clean installation,
+API checks and query measurements. Scaling and nutrition share a local Decimal
+precision of 60 significant digits. Compare the same lines, units and servings.
+Scaling includes every line while nutrition and compatibility omit optional
+lines unless explicitly selected.
+
 ### Recipe nutrition
 
 The JWT view reuses the scale endpoint's account scope and input validation.

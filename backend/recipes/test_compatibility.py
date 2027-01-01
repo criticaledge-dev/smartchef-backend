@@ -169,6 +169,13 @@ class CompatibilityTests(APITestCase):
         RecipeInteraction.objects.create(user=self.user, recipe=self.recipe, favorited_at=timezone.now())
         self.assertTrue(self.check_result("incompatible")["preferred_matches"])
 
+    def test_never_blocks_recommendation_independently_of_compatibility(self):
+        self.add("tomato")
+        RecipeInteraction.objects.create(user=self.user, recipe=self.recipe, recommendation_preference="never")
+        result = self.client.get(self.url).json()
+        self.assertEqual(result["overall_status"], "compatible")
+        self.assertFalse(result["eligible_for_recommendation"])
+
     def test_modes(self):
         self.add("milk")
         selection = self.p.special_diets.create(code="dairy_free", mode="preferred")

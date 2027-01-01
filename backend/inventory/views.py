@@ -1,5 +1,6 @@
 import hashlib
 import json
+from functools import wraps
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -9,7 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import generics
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -18,8 +19,49 @@ from ingredients.localization import language
 from ingredients.models import Ingredient
 from ingredients.search import localized, ranked
 
-from .models import BulkReceipt, InventoryItem, StorageLocation
-from .serializers import BulkInput, ItemInput, ItemOutput, ListParams, check_ingredients
+from . import stock
+from .models import BulkReceipt, InventoryItem, StockMovement, StockThreshold, StorageLocation
+from .serializers import (
+    BulkInput, ItemInput, ItemOutput, ListParams,
+    SummaryParams, HistoryParams, MovementInput, MovementOutput, ThresholdInput, ThresholdOutput,
+    check_ingredients,
+)
+from .summary import summarize
+
+
+def fingerprint(data):
+    payload = json.dumps(data, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def reserve(request, digest, *, required=False):
+    key = request.headers.get("Idempotency-Key")
+    if key is None and not required:
+        return None, None
+    if not key or not key.strip() or len(key) > 128:
+        raise ValidationError({"detail": "Use an Idempotency-Key of 1–128 characters."})
+    get_user_model().objects.select_for_update(no_key=True).get(pk=request.user.pk)
+    receipt = BulkReceipt.objects.filter(user=request.user, key=key).first()
+    if receipt and receipt.fingerprint != digest:
+        raise Conflict()
+    return key, receipt
+
+
+def mutation(method):
+    @wraps(method)
+    @transaction.atomic
+    def handle(self, request, *args, **kwargs):
+        digest = fingerprint([request.method, request.path, request.data])
+        key, receipt = reserve(request, digest)
+        if receipt:
+            return Response(receipt.response, status=receipt.response_status)
+        response = method(self, request, *args, **kwargs)
+        if key:
+            BulkReceipt.objects.create(user=request.user, key=key, fingerprint=digest, item_ids=[],
+                                       response=response.data, response_status=response.status_code)
+        return response
+    return handle
+
 
 TURKISH = {
     "refrigerator": "Buzdolabı", "freezer": "Dondurucu", "pantry": "Kiler",
@@ -79,12 +121,11 @@ class InventoryList(generics.ListAPIView):
                 rows = rows.annotate(name=Subquery(names.values("display_name")[:1]))
         return hydrated(rows.order_by(order, "id"), self.request)
 
-    @transaction.atomic
+    @mutation
     def post(self, request):
         serializer = ItemInput(data=request.data)
         serializer.is_valid(raise_exception=True)
-        check_ingredients([serializer.validated_data])
-        item = InventoryItem.objects.create(user=request.user, **serializer.validated_data)
+        item, = stock.add_items(request.user, [serializer.validated_data])
         return Response(ItemOutput(hydrated(owned(request), request).get(pk=item.pk)).data, status=201)
 
 
@@ -94,23 +135,14 @@ class InventoryDetail(APIView):
         item = get_object_or_404(hydrated(owned(request), request), pk=pk)
         return Response(ItemOutput(item).data)
 
-    @transaction.atomic
+    @mutation
     def patch(self, request, pk):
-        item = get_object_or_404(owned(request).select_for_update(), pk=pk)
-        serializer = ItemInput(item, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        changes = serializer.validated_data
-        if "ingredient_id" in changes or "unit" in changes:
-            check_ingredients([changes], current=item)
-        for name, value in changes.items():
-            setattr(item, name, value)
-        item.save()
-        return Response(ItemOutput(hydrated(owned(request), request).get(pk=pk)).data)
+        item = stock.edit_item(request.user, pk, request.data)
+        return Response(ItemOutput(hydrated(owned(request), request).get(pk=item.pk)).data)
 
-    @transaction.atomic
+    @mutation
     def delete(self, request, pk):
-        item = get_object_or_404(owned(request).select_for_update(), pk=pk)
-        item.delete()
+        stock.remove_item(request.user, pk)
         return Response(status=204)
 
 
@@ -142,31 +174,134 @@ class Conflict(APIException):
 class Bulk(APIView):
     @transaction.atomic
     def post(self, request):
-        key = request.headers.get("Idempotency-Key", "")
-        if not key.strip() or len(key) > 128:
-            raise ValidationError({"detail": "Idempotency-Key is required (1–128 characters)."})
         serializer = BulkInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         items = serializer.validated_data["items"]
-        payload = json.dumps(items, sort_keys=True, default=str, separators=(",", ":"))
-        digest = hashlib.sha256(payload.encode()).hexdigest()
-
-        # Serialize reservation and lookup per owner, including the first request for a key.
-        get_user_model().objects.select_for_update(no_key=True).get(pk=request.user.pk)
-        receipt = BulkReceipt.objects.filter(user=request.user, key=key).first()
+        digest = fingerprint(items)
+        key, receipt = reserve(request, digest, required=True)
         if receipt:
-            if receipt.fingerprint != digest:
-                raise Conflict()
             ids = receipt.item_ids
         else:
-            check_ingredients(items)
-            rows = InventoryItem.objects.bulk_create([InventoryItem(user=request.user, **data) for data in items])
+            rows = stock.add_items(request.user, items)
             ids = [row.pk for row in rows]
-            BulkReceipt.objects.create(user=request.user, key=key, fingerprint=digest, item_ids=ids)
+            # Bulk replays keep the original balances but reflect later note edits (6.1).
+            balances = [dict(quantity=str(row.quantity) if row.quantity is not None else None,
+                             quantity_known=row.quantity is not None, unit=row.unit, unit_system=row.unit_system)
+                        for row in rows]
+            BulkReceipt.objects.create(user=request.user, key=key, fingerprint=digest, item_ids=ids,
+                                       response={"balances": balances})
 
         existing = owned(request).filter(pk__in=ids).select_for_update().order_by("pk")
         lookup = {item.pk: item for item in hydrated(existing, request)}
         if len(lookup) != len(ids):
             raise Conflict()
-        result = ItemOutput([lookup[pk] for pk in ids], many=True)
-        return Response({"items": result.data}, status=200 if receipt else 201)
+        result = ItemOutput([lookup[pk] for pk in ids], many=True).data
+        if receipt and receipt.response:
+            for item, original in zip(result, receipt.response["balances"], strict=True):
+                item.update(original)
+        return Response({"items": result}, status=200 if receipt else 201)
+
+
+class MovementHistory(generics.ListAPIView):
+    pagination_class = InventoryPages
+    serializer_class = MovementOutput
+
+    def get_queryset(self):
+        query = self.request.query_params
+        if any(len(query.getlist(name)) > 1 for name in query):
+            raise ValidationError("Duplicate query parameter.")
+        filters = HistoryParams(data=query.dict())
+        filters.is_valid(raise_exception=True)
+        params = filters.validated_data
+        records = StockMovement.objects.filter(user=self.request.user)
+        if "pk" in self.kwargs:
+            records = records.filter(lot_id=self.kwargs["pk"])
+            if not records.exists():
+                raise NotFound()
+        for key in ("ingredient_id", "movement_type"):
+            if key in params:
+                records = records.filter(**{key: params[key]})
+        if "start_date" in params:
+            records = records.filter(occurred_at__date__gte=params["start_date"])
+        if "end_date" in params:
+            records = records.filter(occurred_at__date__lte=params["end_date"])
+        return records
+
+
+class LotMovements(MovementHistory):
+    @mutation
+    def post(self, request, pk):
+        data = MovementInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        row = stock.record(request.user, pk, data.validated_data)
+        return Response(MovementOutput(row).data, status=201)
+
+
+def thresholds(request):
+    return StockThreshold.objects.filter(user=request.user)
+
+
+class Thresholds(generics.ListAPIView):
+    serializer_class = ThresholdOutput
+    pagination_class = InventoryPages
+
+    def get_queryset(self):
+        return thresholds(self.request).order_by("ingredient_id")
+
+
+class ThresholdDetail(APIView):
+    def get(self, request, ingredient_id):
+        if ingredient_id > 2**63 - 1:
+            raise NotFound()
+        return Response(ThresholdOutput(get_object_or_404(thresholds(request), ingredient_id=ingredient_id)).data)
+
+    @transaction.atomic
+    def put(self, request, ingredient_id):
+        if ingredient_id > 2**63 - 1:
+            raise NotFound()
+        data = ThresholdInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        check_ingredients([dict(ingredient_id=ingredient_id, **data.validated_data)])
+        threshold, created = StockThreshold.objects.update_or_create(
+            user=request.user, ingredient_id=ingredient_id, defaults=data.validated_data)
+        return Response(ThresholdOutput(threshold).data, status=201 if created else 200)
+
+    @transaction.atomic
+    def delete(self, request, ingredient_id):
+        if ingredient_id > 2**63 - 1:
+            raise NotFound()
+        threshold = get_object_or_404(thresholds(request).select_for_update(), ingredient_id=ingredient_id)
+        threshold.delete()
+        return Response(status=204)
+
+
+class StockSummary(generics.GenericAPIView):
+    pagination_class = InventoryPages
+    low_only = False
+
+    def get(self, request):
+        params = request.query_params
+        allowed = {"ingredient_id", "page", "page_size", "format", "lang"}
+        if set(params) - allowed or any(len(params.getlist(k)) > 1 for k in params):
+            raise ValidationError("Unknown or repeated parameter.")
+        data = SummaryParams(data=params.dict())
+        data.is_valid(raise_exception=True)
+        lots = owned(request)
+        limits = thresholds(request)
+        foods = named_foods(request).filter(
+            Q(pk__in=lots.order_by().values("ingredient_id")) | Q(pk__in=limits.values("ingredient_id")))
+        if "ingredient_id" in data.validated_data:
+            foods = foods.filter(pk=data.validated_data["ingredient_id"])
+        foods = foods.select_related("nutrition").order_by("display_name", "pk").prefetch_related(
+            Prefetch("inventoryitem_set", queryset=lots.order_by("id"), to_attr="lots"),
+            Prefetch("stockthreshold_set", queryset=limits, to_attr="limits"))
+        if self.low_only:
+            rows = [result for food in foods if (result := summarize(food))["status"] in ("low_stock", "out_of_stock")]
+        else:
+            rows = foods
+        page = self.paginate_queryset(rows)
+        return self.get_paginated_response(page if self.low_only else [summarize(food) for food in page])
+
+
+for view in (MovementHistory, Thresholds, ThresholdDetail, StockSummary):
+    method_decorator(never_cache, name="dispatch")(view)

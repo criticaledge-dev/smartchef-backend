@@ -953,3 +953,83 @@ güncel hallerini döndürür. Aynı anahtarda farklı içerik veya silinmiş sa
 409 verir. Eksik anahtar, geçersiz satır ya da geçersiz birim 400 verir.
 Başka kullanıcıya ait kayıt 404, eksik veya geçersiz JWT 401 döndürür.
 Tek bir satır bile geçersizse hiçbir kayıt eklenmez.
+
+## Aşama 6.2 — Stok hareketleri ve minimum stok
+
+Güncel API imajında `docker compose exec api python manage.py migrate` ve
+`docker compose exec api python manage.py test inventory` çalıştırın.
+Aşağıdaki yollar `/api/v1/inventory/` ile başlar ve JWT gerektirir.
+`{id}` envanter satırının UUID'si, `{ingredient_id}` katalogdaki sayısal kimliktir.
+
+| Yöntem ve yol | İşlev |
+| --- | --- |
+| GET, POST `{id}/movements/` | Partinin geçmişini okuyun veya yeni bir işlem ekleyin. |
+| GET `movements/` | Kullanıcının tüm partilerindeki hareketleri okuyun. |
+| GET `stock-summary/` | Malzeme bazında konumlar arası bakiyeleri ve eşikleri görün. |
+| GET `low-stock/` | Yalnızca doğrulanabilen düşük ve tükenmiş stokları görün. |
+| GET `thresholds/` | Kişisel eşikleri listeleyin. |
+| GET, PUT, DELETE `thresholds/{ingredient_id}/` | Eşiği okuyun, oluşturun (201), değiştirin (200) veya kaldırın (204). |
+
+Örnek: 1.000 g kayıtlı pirinçten 250 g tüketildiğinde 750 g kalır.
+
+```http
+POST /api/v1/inventory/{id}/movements/
+Authorization: Bearer <access>
+Content-Type: application/json
+Idempotency-Key: <işleme-özel-uuid>
+
+{"movement_type":"consumption","quantity":"250","unit":"g","description":"Akşam yemeği"}
+```
+
+Başarılı POST 201 ve değiştirilemeyen hareketi döndürür. `quantity` girişteki
+miktardır. `previous_quantity`, `new_quantity`, bunlara ait birimler ve
+`conversion` dönüşüm kanıtını ve son bakiyeyi gösterir. Hareket sonrası son
+durum için parti detayını okuyun. İsteğe bağlı `occurred_at` alanına saat
+dilimi içeren ISO 8601 zamanı gönderilebilir. Gelecek tarih kabul edilmez.
+`created_at` sunucunun kayıt zamanıdır. Geri tarihli bir kayıt güncel bakiyeye
+işlenir, eski hareketler yeniden yazılmaz.
+
+| movement_type | İstek ve sonuç |
+| --- | --- |
+| `purchase` | Pozitif miktarı ekler. Örneğin 500 g + 1 kg = 1.500 g. |
+| `consumption`, `waste` | Pozitif miktarı düşer. Açık oluşursa 400 döner. |
+| `measurement` | Ölçülen mutlak miktarı kaydeder. Bilinmeyen miktarı belirlemek için kullanın. |
+| `adjustment` | Mutlak yeni değeri kaydeder. `{"movement_type":"adjustment","quantity":null}` miktarı bilinmiyor yapar. |
+| `unit_conversion` | Hedef `unit` ve gerekiyorsa `unit_system` gönderin. Miktarı sunucu hesaplar. |
+| `initial`, `removal` | Ekleme ve silmede otomatik kaydedilir. İstemci bu türleri doğrudan yazamaz. |
+
+Artış ve düşüşte birim belirtilmezse partinin birimi kullanılır. Bilinmeyen
+stokla toplama veya çıkarma 400 döndürür. Sıfır stok kaydı listede kalır.
+PATCH ile yalnızca birimi değiştirmek bakiyeyi dönüştürür. Birimle birlikte
+miktar da verilirse dönüştürülmüş bakiye ile aynı olmalıdır. Farklı bir ölçüm
+için ayrı bir düzeltme gönderin. Not ve konum değişikliği hareket üretmez.
+
+`unit_system` değerleri `tr`, `us` ve `metric` olabilir. Örneğin
+`{"movement_type":"unit_conversion","unit":"ml"}` bir yemek kaşığını
+TR standardında 10, ABD standardında 15 ml olarak gösterir. Standardı
+tanımlanmamış eski bir kaşık miktarı için önce fiziksel miktarı yeniden ölçün.
+Malzemeye özgü doğrulanmış gram karşılığı olmayan ağırlık–hacim veya adet
+dönüşümleri 400 verir. [Dönüşüm dayanakları](docs/scientific-references.md)
+
+Geçmiş için `?ingredient_id=12&movement_type=waste&start_date=2026-07-01&end_date=2026-07-31&page=1&page_size=10`
+örneğini kullanın. Tarih sınırları dahildir. Sonuçlar en yeni işlemden başlar.
+Silinen kayıtların geçmişi eski UUID ile okunabilir. Hataları yeni bir
+`adjustment` ile düzeltin. Geçmiş üzerinde PATCH veya DELETE yoktur.
+
+Eşik örneği: `PUT thresholds/12/` gövdesi `{"quantity":"750","unit":"g"}`.
+Özet ve düşük stok sorgularında `?ingredient_id=12&lang=tr` kullanılabilir.
+`known_total` yalnızca ortak birime çevrilebilen bilinen miktarları ifade eder.
+`unknown_lot_count` belirsiz partileri sayar. Uyumsuz gruplar ayrı `groups`
+satırlarında kalır. 500 g ve 1 kg iki kayıt olarak korunur, toplam 1.500 g olur.
+500 g ile bilinmeyen bir parti varsa bilinen ara toplam 500 g, durum `unknown` olur.
+Tüm miktarlar sıfırsa `out_of_stock`, tam bakiye eşikten küçükse `low_stock`,
+eşit veya üstündeyse `sufficient` döner. Eşiksiz tam pozitif stok yeterlidir.
+Partisiz eşik veya eksik ve karşılaştırılamayan veriler `unknown` döndürür.
+
+Yeni hareket, tekil POST, PATCH ve DELETE isteklerinde güvenli tekrar için
+`Idempotency-Key` gönderin. Aynı işlemi aynı anahtar ve içerikle tekrarlamak ilk
+HTTP sonucunu döndürür. Farklı işlem veya içerik 409 verir. Anahtar yoksa her
+istek bağımsızdır. Bulk için anahtar halen zorunludur. 6.1'deki sıra, güncel
+notlar ve silinmiş satırda 409 davranışı korunur. Bu sürümden itibaren bulk
+tekrarında ilk miktar ve birim değerleri gösterilir. Güncel bakiye için GET kullanın.
+Tarif pişirmek kendiliğinden stok, kalori, bildirim veya alışveriş işlemi başlatmaz.

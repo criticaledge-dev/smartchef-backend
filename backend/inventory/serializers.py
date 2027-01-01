@@ -1,13 +1,14 @@
 from collections.abc import Mapping
 from decimal import Decimal
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from ingredients.models import Ingredient
 from ingredients.usda import SOURCE
 from recipes.models import RecipeIngredient
 
-from .models import InventoryItem, StorageLocation
+from .models import InventoryItem, MovementType, StockMovement, StockThreshold, StorageLocation, UnitSystem
 
 
 class StrictFields(serializers.Serializer):
@@ -23,6 +24,7 @@ class ItemInput(StrictFields):
     quantity = serializers.DecimalField(max_digits=14, decimal_places=6, min_value=Decimal(0),
                                         required=False, allow_null=True)
     unit = serializers.ChoiceField(choices=RecipeIngredient.Unit, required=False, allow_blank=True)
+    unit_system = serializers.ChoiceField(choices=UnitSystem, required=False, allow_blank=True)
     note = serializers.CharField(max_length=1000, required=False, allow_blank=True)
 
     def validate(self, data):
@@ -30,6 +32,8 @@ class ItemInput(StrictFields):
             raise serializers.ValidationError("Supply at least one field.")
         quantity = data.get("quantity", getattr(self.instance, "quantity", None))
         unit = data.get("unit", getattr(self.instance, "unit", ""))
+        if data.get("unit_system") and not unit:
+            raise serializers.ValidationError({"unit_system": "Choose a unit first."})
         if quantity is not None and not unit:
             raise serializers.ValidationError({"unit": "Choose a unit for a known quantity."})
         return data
@@ -67,7 +71,7 @@ class ItemOutput(serializers.ModelSerializer):
     class Meta:
         model = InventoryItem
         fields = ("id", "ingredient_id", "ingredient_name", "category", "storage_location",
-                  "quantity", "quantity_known", "unit", "note", "source", "added_at", "updated_at")
+                  "quantity", "quantity_known", "unit", "unit_system", "note", "source", "added_at", "updated_at")
         read_only_fields = fields
 
 
@@ -81,3 +85,87 @@ class ListParams(StrictFields):
     page_size = serializers.IntegerField(min_value=1, max_value=100, required=False)
     lang = serializers.ChoiceField(choices=["tr", "en"], required=False)
     format = serializers.CharField(max_length=12, required=False)
+
+
+class MovementInput(StrictFields):
+    movement_type = serializers.ChoiceField(choices=[code for code in MovementType.values
+                                                    if code not in (MovementType.INITIAL, MovementType.REMOVAL)])
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=6, min_value=Decimal(0),
+                                        required=False, allow_null=True)
+    unit = serializers.ChoiceField(choices=RecipeIngredient.Unit, required=False)
+    unit_system = serializers.ChoiceField(choices=UnitSystem, required=False)
+    description = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+    occurred_at = serializers.DateTimeField(required=False)
+
+    def validate_occurred_at(self, value):
+        if value > timezone.now():
+            raise serializers.ValidationError("Future stock movements are not allowed.")
+        return value
+
+    def validate(self, data):
+        kind = data["movement_type"]
+        quantity = data.get("quantity")
+        if kind == MovementType.UNIT_CONVERSION:
+            if not data.get("unit") or "quantity" in data:
+                raise serializers.ValidationError("Supply the target unit without a quantity.")
+        elif "quantity" not in data or (quantity is None and kind != MovementType.ADJUSTMENT):
+            raise serializers.ValidationError({"quantity": "A quantity is required."})
+        elif kind in (MovementType.PURCHASE, MovementType.CONSUMPTION, MovementType.WASTE) and not quantity:
+            raise serializers.ValidationError({"quantity": "A positive amount is required."})
+        return data
+
+
+class MovementOutput(serializers.ModelSerializer):
+    inventory_item_id = serializers.UUIDField(source="lot_id", read_only=True)
+
+    class Meta:
+        model = StockMovement
+        fields = ("id", "inventory_item_id", "ingredient_id", "ingredient_name", "storage_location",
+                  "movement_type", "quantity", "unit", "unit_system", "previous_quantity", "previous_unit",
+                  "previous_unit_system", "new_quantity", "new_unit", "new_unit_system", "description",
+                  "conversion", "source", "occurred_at", "created_at")
+        read_only_fields = fields
+
+
+class HistoryParams(StrictFields):
+    ingredient_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+    movement_type = serializers.ChoiceField(choices=MovementType, required=False)
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False)
+    page = ListParams().fields["page"]
+    page_size = ListParams().fields["page_size"]
+    format = serializers.CharField(required=False)
+
+    def validate(self, attrs):
+        from datetime import date
+
+        if attrs.get("start_date", date.min) > attrs.get("end_date", date.max):
+            raise serializers.ValidationError("Invalid date range.")
+        return attrs
+
+
+class SummaryParams(StrictFields):
+    ingredient_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+    lang = ListParams().fields["lang"]
+    page = ListParams().fields["page"]
+    page_size = ListParams().fields["page_size"]
+    format = serializers.CharField(required=False)
+
+
+class ThresholdInput(StrictFields):
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=6, min_value=Decimal(0))
+    unit = serializers.ChoiceField(choices=RecipeIngredient.Unit)
+    unit_system = serializers.ChoiceField(choices=UnitSystem, default="")
+
+    def validate(self, data):
+        from .conversion import system_for
+
+        system_for(data["unit"], data["unit_system"])
+        return data
+
+
+class ThresholdOutput(serializers.ModelSerializer):
+    class Meta:
+        model = StockThreshold
+        fields = ("ingredient_id", "quantity", "unit", "unit_system")
+        read_only_fields = fields

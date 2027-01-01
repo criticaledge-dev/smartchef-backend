@@ -187,3 +187,55 @@ kadar korunur. Tekrarlar yeni satır oluşturmaz ve düzenlenmiş kayıtları ge
 almaz. Silinmiş bir kaydı yeniden oluşturmamak için bu durumda 409 döner.
 Geçmiş işlemlerin kişisel notları makbuza kopyalanmaz. Tekli POST ayrı bir
 parti ekler. Toplu işlemdeki tekrar koruması tekli POST için uygulanmaz.
+
+## Aşama 6.2 — Parti bakiyesi ve stok geçmişi
+
+`inventory.stock` tekil ve toplu eklemelerde, kısmi güncellemede, silmede ve
+hareket yazımında ortak işlem katmanıdır. Canlı bakiye InventoryItem üzerindedir.
+StockMovement kullanıcıya, katalog malzemesine ve yaşadığı sürece partiye bağlıdır.
+UUID, malzeme adı, konum, işlem girdisi ile önceki ve sonraki miktar, birim ve
+ölçü standardı satırda saklanır. Konum veya not değişikliği tek başına geçmişi
+artırmaz. Katalog malzemesi değiştirilirse eski malzemenin kaldırılması ve
+yenisinin açılışı aynı işlemde yazılır. Yeni bir parti için bağımsız UUID ile
+POST kullanılır. Kaynak alanları ileride pişirme ve alışveriş listesi için
+ayrılmıştır. Mevcut API kaynağı sunucuda elle giriş olarak sabitler.
+
+`0002_stock_history` mevcut satırları 500'lü gruplarla okur. Açılış miktarı
+o anki miktardır. Önceki miktar null, zaman geçiş anıdır. Bilinmeyen miktarları,
+belirsiz mutfak standartlarını veya geçmiş satın almaları varsaymaz.
+PostgreSQL ertelenmiş kısıt tetikleyicisi geçmişi korur. Parti silinince
+sadece canlı yabancı anahtar null olur. UUID ve diğer alanlar sabit kalır.
+Kullanıcı hesabı silindiğinde kişisel verilerin silinmesine izin verilir.
+Düzeltme yeni bir kayıtla yapılır. Zaman çizelgesi işlem zamanına, eşitlikte
+kayıt zamanı ve UUID'ye göre sıralanır. Muhasebe sırası yazım sırasıdır.
+
+Miktar işleminde `transaction.atomic` ve sahibine göre filtrelenmiş
+`SELECT ... FOR UPDATE OF self` kullanılır. Kilit alındıktan sonra bakiye okunur.
+Hareket veya makbuz yazılamazsa bakiye de geri alınır. Anahtarlı yazılarda
+önce sahip kilidi alınır. BulkReceipt üzerindeki kullanıcı ve anahtar
+benzersizliği tüm stok yazılarında ortaktır. Tekil istek parmak izi yöntem,
+yol ve sıralı JSON içeriğinden hesaplanır. İlk yanıt aynı kullanıcının
+tekrarı için saklanır. Bulk, eski anahtarlar için mevcut ID dizisini kullanır.
+Yeni bulk makbuzu miktar alanlarını da saklar. Tekrarlar tekrar stok yazmaz.
+Makbuzlar sahip silindiğinde temizlenir. Kişisel yanıt verisi içerebildiklerinden
+ham makbuzlar uygulama günlüklerine yazılmamalıdır.
+
+`inventory.conversion` tarif ölçekleme servisinin kütle ve hacim tablolarını,
+gıda kimliği, sürüm ve porsiyon doğrulamasını kullanır. Birim başına gram
+dönüşümü tarifteki kullanıcıya özel bir ölçümden devralınmaz. Kaynak, FDC,
+porsiyon ve varsa yaklaşık değer işareti işlemle saklanır. Ara hesaplama
+60 anlamlı basamakla, tek kayıt en fazla altı kesir basamağıyla yapılır.
+ROUND_HALF_UP gerektiğinde yuvarlama öncesi değer ve kural kaydedilir. Eksi
+bakiye yuvarlamadan önce reddedilir. Pozitif miktarın sıfıra yuvarlanması
+ve temsil sınırı aşımı 400 döndürür.
+
+StockThreshold için kullanıcı ve malzeme çifti benzersizdir. Miktarlar,
+konumdan bağımsız biçimde önce eşik biriminde, eşik yoksa kütle için gram,
+hacim için ml veya ortak sayım biriminde karşılaştırılır. Toplamı hesaplanamayan
+gruplar ayrı gösterilir. Eşitlik yeterli kabul edilir. Düşük stok listesi
+bilinmeyenleri içermez. Normal özet sayfadaki malzemelerin partilerini ve
+eşikleri toplu okur. Düşük stokta durum filtresi sayfalamadan önce çalıştığı
+için kullanıcıya ait tüm adayları değerlendirme maliyeti vardır.
+Envanter testleri sorgu sayısını, hesap izolasyonunu, iki iş parçacığıyla
+eşzamanlı eksiltme ve tekrarları, veritabanı seviyesinde geçmiş korumasını,
+açılış migration'ını ve işlem geri almayı denetler.

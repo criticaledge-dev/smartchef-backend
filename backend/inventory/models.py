@@ -30,8 +30,30 @@ class UnitSystem(models.TextChoices):
     METRIC = "metric"
 
 
+class ExpirationType(models.TextChoices):
+    USE_BY = "use_by"
+    BEST_BEFORE = "best_before"
+    UNKNOWN = "unknown"
+
+
+class ExpirationSource(models.TextChoices):
+    PRODUCT_LABEL = "product_label"
+    MANUAL_ESTIMATE = "manual_estimate"
+    UNKNOWN = "unknown"
+
+
+def default_days():
+    return [7, 3, 1]
+
+
 class InventoryItem(models.Model):
     id = models.UUIDField(primary_key=True, editable=False, default=uuid.uuid4)
+    purchased_date = models.DateField(null=True, blank=True)
+    opened_date = models.DateField(null=True, blank=True)
+    expiration_date = models.DateField(null=True, blank=True)
+    expiration_type = models.CharField(max_length=16, choices=ExpirationType, default=ExpirationType.UNKNOWN)
+    expiration_date_source = models.CharField(max_length=20, choices=ExpirationSource, default=ExpirationSource.UNKNOWN)
+    manufacturer_storage_instructions = models.TextField(max_length=2000, blank=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     ingredient = models.ForeignKey("ingredients.Ingredient", on_delete=models.PROTECT)
     storage_location = models.CharField(max_length=16, choices=StorageLocation, default=StorageLocation.OTHER)
@@ -47,11 +69,17 @@ class InventoryItem(models.Model):
     class Meta:
         ordering = ["-added_at", "id"]
         indexes = [
+            models.Index(fields=["user", "expiration_date", "id"], name="inventory_expiration"),
             models.Index(fields=["user", "-added_at", "id"], name="inventory_by_owner"),
             models.Index(fields=["user", "ingredient"], name="inventory_by_food"),
             models.Index(fields=["user", "storage_location"], name="inventory_by_location"),
         ]
         constraints = [
+            models.CheckConstraint(condition=models.Q(expiration_type__in=ExpirationType.values,
+                                                       expiration_date_source__in=ExpirationSource.values),
+                                   name="inventory_date_codes"),
+            models.CheckConstraint(condition=models.Q(purchased_date__lte=models.F("opened_date")),
+                                   name="inventory_date_order"),
             models.CheckConstraint(condition=models.Q(unit_system__in=["", *UnitSystem.values]),
                                    name="inventory_system_valid"),
             models.CheckConstraint(condition=models.Q(storage_location__in=StorageLocation.values),
@@ -158,4 +186,46 @@ class StockThreshold(models.Model):
             models.CheckConstraint(condition=models.Q(quantity__gte=0, unit__in=RecipeIngredient.Unit.values,
                                                       unit_system__in=["", *UnitSystem.values]),
                                    name="valid_stock_minimum"),
+        ]
+
+
+class ReminderPreference(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    enabled = models.BooleanField(default=True)
+    days_before = ArrayField(models.PositiveSmallIntegerField(), default=default_days, blank=True)
+    same_day = models.BooleanField(default=True)
+    notify_expired = models.BooleanField(default=False)
+    timezone = models.CharField(max_length=64, blank=True)
+
+
+class ReminderType(models.TextChoices):
+    EXPIRING_SOON = "expiring_soon"
+    EXPIRES_TODAY = "expires_today"
+    EXPIRED = "expired"
+
+
+class Reminder(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False, default=uuid.uuid4)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE, related_name="reminders")
+    ingredient = models.ForeignKey("ingredients.Ingredient", on_delete=models.PROTECT)
+    expiration_date = models.DateField()
+    expiration_type = models.CharField(max_length=16, choices=ExpirationType)
+    expiration_date_source = models.CharField(max_length=20, choices=ExpirationSource)
+    reminder_type = models.CharField(max_length=20, choices=ReminderType)
+    days_before = models.SmallIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["user", "-created_at", "-id"], name="reminder_inbox")]
+        constraints = [
+            models.UniqueConstraint(fields=["item", "ingredient", "expiration_date", "expiration_type",
+                                            "expiration_date_source", "days_before"], name="one_lot_milestone"),
+            models.CheckConstraint(condition=(
+                models.Q(reminder_type="expiring_soon", days_before__range=(1, 365)) |
+                models.Q(reminder_type="expires_today", days_before=0) |
+                models.Q(reminder_type="expired", days_before=-1)
+            ), name="inventory_valid_milestone"),
         ]

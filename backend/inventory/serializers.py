@@ -4,11 +4,13 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
+from ingredients.localization import language
 from ingredients.models import Ingredient
 from ingredients.usda import SOURCE
 from recipes.models import RecipeIngredient
 
-from .models import InventoryItem, MovementType, StockMovement, StockThreshold, StorageLocation, UnitSystem
+from .expiration import STATUSES, evaluate_date, local_day, preferences, today_for
+from .models import ExpirationSource, ExpirationType, InventoryItem, MovementType, StockMovement, StockThreshold, StorageLocation, UnitSystem
 
 
 class StrictFields(serializers.Serializer):
@@ -19,6 +21,12 @@ class StrictFields(serializers.Serializer):
 
 
 class ItemInput(StrictFields):
+    purchased_date = serializers.DateField(required=False, allow_null=True)
+    opened_date = serializers.DateField(required=False, allow_null=True)
+    expiration_date = serializers.DateField(required=False, allow_null=True)
+    expiration_type = serializers.ChoiceField(choices=ExpirationType, required=False)
+    expiration_date_source = serializers.ChoiceField(choices=ExpirationSource, required=False)
+    manufacturer_storage_instructions = serializers.CharField(max_length=2000, allow_blank=True, required=False)
     ingredient_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
     storage_location = serializers.ChoiceField(choices=StorageLocation, required=False)
     quantity = serializers.DecimalField(max_digits=14, decimal_places=6, min_value=Decimal(0),
@@ -30,6 +38,23 @@ class ItemInput(StrictFields):
     def validate(self, data):
         if not data:
             raise serializers.ValidationError("Supply at least one field.")
+        if self.instance and data.get("ingredient_id", self.instance.ingredient_id) != self.instance.ingredient_id:
+            # Never silently transfer the old food's dates or storage guidance to its replacement.
+            for key in ("purchased_date", "opened_date", "expiration_date", "expiration_type",
+                        "expiration_date_source", "manufacturer_storage_instructions"):
+                data.setdefault(key, InventoryItem._meta.get_field(key).get_default())
+        bought = data.get("purchased_date", getattr(self.instance, "purchased_date", None))
+        opened = data.get("opened_date", getattr(self.instance, "opened_date", None))
+        for field in ("purchased_date", "opened_date"):
+            if data.get(field):
+                request = self.context.get("request")
+                today = today_for(request) if request else local_day(preferences(self.instance.user))
+                if data[field] > today:
+                    raise serializers.ValidationError({field: "Future purchase/opening dates are invalid."})
+        if bought and opened and bought > opened:
+            raise serializers.ValidationError({"opened_date": "Cannot precede purchase."})
+        if "expiration_date" in data and data["expiration_date"] != getattr(self.instance, "expiration_date", None):
+            data.setdefault("expiration_date_source", ExpirationSource.UNKNOWN)
         quantity = data.get("quantity", getattr(self.instance, "quantity", None))
         unit = data.get("unit", getattr(self.instance, "unit", ""))
         if data.get("unit_system") and not unit:
@@ -61,9 +86,15 @@ def check_ingredients(items, current=None):
 
 
 class ItemOutput(serializers.ModelSerializer):
-    ingredient_name = serializers.CharField(source="ingredient.display_name")
+    ingredient_name = serializers.CharField(source="localized_name")
     category = serializers.CharField(source="ingredient.category.slug", allow_null=True)
     quantity_known = serializers.SerializerMethodField()
+
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        request = self.context["request"]
+        result.update(evaluate_date(instance, today_for(request), language(request)))
+        return result
 
     def get_quantity_known(self, item):
         return item.quantity is not None
@@ -71,11 +102,15 @@ class ItemOutput(serializers.ModelSerializer):
     class Meta:
         model = InventoryItem
         fields = ("id", "ingredient_id", "ingredient_name", "category", "storage_location",
+                  "purchased_date", "opened_date", "expiration_date", "expiration_type",
+                  "expiration_date_source", "manufacturer_storage_instructions",
                   "quantity", "quantity_known", "unit", "unit_system", "note", "source", "added_at", "updated_at")
         read_only_fields = fields
 
 
 class ListParams(StrictFields):
+    expiration_type = serializers.ChoiceField(choices=ExpirationType, required=False)
+    expiration_status = serializers.ChoiceField(choices=STATUSES, required=False)
     search = serializers.CharField(max_length=255, required=False, allow_blank=True)
     category = serializers.SlugField(max_length=100, required=False)
     storage_location = serializers.ChoiceField(choices=StorageLocation, required=False)

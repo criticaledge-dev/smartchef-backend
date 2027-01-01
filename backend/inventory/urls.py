@@ -1,9 +1,16 @@
 from django.urls import path
 
+from .expiration_views import ExpirationSummary, Expiring, Inbox, Preferences, ReadState
+
 from .views import LotMovements, MovementHistory, StockSummary, ThresholdDetail, Thresholds
 from .views import Bulk, InventoryDetail, InventoryList, Locations, Summary
 
 urlpatterns = [
+    path("expiring/", Expiring.as_view(), name="inventory-expiring"),
+    path("expiration-summary/", ExpirationSummary.as_view(), name="inventory-expiration-summary"),
+    path("reminder-preferences/", Preferences.as_view(), name="inventory-reminder-preferences"),
+    path("reminders/", Inbox.as_view(), name="inventory-reminders"),
+    path("reminders/<uuid:pk>/", ReadState.as_view(), name="inventory-reminder-detail"),
     path("movements/", MovementHistory.as_view(), name="stock-movements"),
     path("<uuid:pk>/movements/", LotMovements.as_view(), name="stock-lot-movements"),
     path("stock-summary/", StockSummary.as_view(), name="stock-summary"),

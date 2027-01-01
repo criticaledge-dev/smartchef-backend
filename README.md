@@ -1033,3 +1033,103 @@ istek bağımsızdır. Bulk için anahtar halen zorunludur. 6.1'deki sıra, gün
 notlar ve silinmiş satırda 409 davranışı korunur. Bu sürümden itibaren bulk
 tekrarında ilk miktar ve birim değerleri gösterilir. Güncel bakiye için GET kullanın.
 Tarif pişirmek kendiliğinden stok, kalori, bildirim veya alışveriş işlemi başlatmaz.
+
+## Aşama 6.3 — Parti tarihleri ve uygulama içi hatırlatmalar
+
+API imajını güncelleyin. Önce `docker compose exec api python manage.py migrate`,
+ardından `docker compose exec api python manage.py test inventory` çalıştırın.
+Eski partilerin tarihleri boş kalır. Tarif miktarlarından, satın alma veya
+açılış tarihinden raf ömrü türetilmez. Her parti ayrı UUID ile izlenir.
+
+İsteklerde JWT kullanın. Aşağıdaki yolların başına `/api/v1/inventory/` ekleyin.
+Dil seçimi için `?lang=tr`, `?lang=en` veya `Accept-Language` kullanabilirsiniz.
+Takvim gününü dil seçimi değiştirmez.
+
+| Yöntem | Yol | Kullanım |
+| --- | --- | --- |
+| GET | `expiring/?days=7` | Bugünden başlayarak 7. gün dahil, tarih sırasıyla partiler |
+| GET | `expiration-summary/` | Yerel gün, tarih sınıflarındaki parti sayıları ve okunmamış bildirim sayısı |
+| GET, PATCH | `reminder-preferences/` | Oturum sahibinin günleri, saat dilimi ve etkinlik ayarları |
+| GET | `reminders/?unread_only=true` | Okunmamış uygulama içi hatırlatmalar |
+| PATCH | `reminders/{id}/` | Bildirimin UUID'sine `{"is_read":true}` veya `{"is_read":false}` gönderin |
+
+### Tarih girişi
+
+Tekil POST, PATCH ve bulk içindeki her satır aşağıdaki alanları destekler.
+Yeni parti için önceki aşamadaki `ingredient_id` zorunludur. Örnek PATCH gövdesi:
+
+```json
+{
+  "purchased_date": "2026-12-15",
+  "opened_date": "2026-12-17",
+  "expiration_date": "2027-01-05",
+  "expiration_type": "use_by",
+  "expiration_date_source": "product_label",
+  "manufacturer_storage_instructions": "Etiketteki saklama talimatını buraya girin."
+}
+```
+
+- Tarihler `YYYY-MM-DD` veya `null` alır. Açılma satın almadan önce olamaz.
+  Satın alma ve açılma için gelecekteki tarihler reddedilir. Tarih silmek için
+  `{"expiration_date":null}` gönderin. Üretici notu en çok 2.000 karakterdir.
+- Tür kodları `use_by` (STT), `best_before` (TETT) ve `unknown`.
+  Kaynak kodları `product_label`, `manual_estimate` ve `unknown`.
+  Tarihi değiştirirken kaynağı da doğrulayın. Yeni tarih kaynaksız girilirse
+  kaynak `unknown` olur. Malzeme değiştirilirse eski etiket alanları yeni ürüne taşınmaz.
+- GET yanıtındaki `days_remaining` dün için −1, bugün için 0, yarın için 1,
+  bilinmeyen tarih için null olur. `expiration_status` değerleri `expired`,
+  `expires_today`, `expiring_soon` (1–7), `upcoming` (8 ve sonrası) ve `unknown`.
+  `expiration_warning` ve `expiration_type_label` seçili dilde döner.
+- STT geçmişse tüketmeyin. TETT geçmişse kalite, ambalaj ve saklama koşulları
+  kontrol edilmelidir. Her ikisi de otomatik öneriden çıkarılır. Bilinmeyen
+  veya tahmini tarih için etiket doğrulanmalıdır. Tarih tek başına güvenlik
+  garantisi sağlamaz. [Kaynaklar ve sınırlar](docs/scientific-references.md#etiket-tarihleri)
+
+### Filtreler ve sayımlar
+
+`expiring/` varsayılan olarak bugün ve sonraki yedi günle sınırlıdır.
+Örneğin `expiring/?expiration_status=expired&expiration_type=best_before` ile
+geçmiş TETT kayıtlarına, `expiring/?expiration_status=unknown` ile tarihsiz
+partilere ulaşabilirsiniz. Açık durum filtresi varsayılan pencereyi kaldırır.
+`days=0..365` gönderilirse bugün ile seçilen gün arasındaki kayıtlar alınır.
+`expiration_status`, `expiration_type` ve `storage_location` liste, tarih özeti ve
+hatırlatmalarda kullanılabilir. Hatırlatmalarda ayrıca `ingredient_id`,
+`reminder_type` ve `unread_only` vardır. Liste yanıtları `page` ve
+`page_size` (1–100) kabul eder. Normal envanter listesinde sıfır stok da görülebilir.
+
+Tarih özeti `local_date`, `expired_count`, `expires_today_count`,
+`expiring_soon_count`, `upcoming_count`, `unknown_count` ve
+`unread_reminder_count` döndürür. Aynı malzemeye ait iki parti iki kez sayılır.
+Bilinmeyen miktarlı aktif partiler dahil edilir. Sıfır stok, silinen parti
+ve pasif katalog kaydı tarih listesine ve yeni hatırlatmalara girmez.
+
+### Yerel gün ve hatırlatma üretimi
+
+Uygulamada kullanıcının IANA saat dilimini `PATCH reminder-preferences/`
+ile gönderin. Örnek aşağıdadır. Varsayılan bildirimler 7, 3, 1 gün önce ve
+aynı gündür. Geçmiş tarih bildirimi istenirse `notify_expired` açılır.
+
+```json
+{"enabled":true,"days_before":[7,3,1],"same_day":true,"notify_expired":false,"timezone":"Europe/Istanbul"}
+```
+
+`days_before` en çok 365 gün öncesine izin verir. 0, `same_day=true` anlamına
+gelir. `[]` erken bildirimleri, `enabled=false` bütün yeni bildirimleri kapatır.
+Saat dilimi belirtilmemişse sunucunun etkin Django saat dilimi kullanılır.
+Saat dilimini profil açmadan da kullanıcı bazında güncelleyebilirsiniz.
+
+```powershell
+docker compose exec api python manage.py generate_expiration_reminders
+docker compose exec api python manage.py generate_expiration_reminders --user-id <kullanıcı-uuid>
+```
+
+Komutu bildirim üretmek istediğinizde çalıştırın. Aynı gün birden fazla kez
+çalıştırmak güvenlidir. Geçen tarih için bildirim açıksa etiket başına bir defa
+uyarı oluşturulur. GET yalnızca mevcut uyarıları okur. Okuma durumunu PATCH
+ile değiştirmek yeniden bildirim üretmez. Veriyi düzeltmek eski bekleyen
+hatırlatmayı kaldırır. Yeni güne uygun bildirim bir sonraki komutta oluşturulur.
+Bildirimler yalnızca uygulama içindedir. Dış servis veya zamanlayıcı kurulmaz.
+
+Tarihi geçen parti silinmez, miktarı korunur. Kullanıcı atığı mevcut
+`POST {id}/movements/` isteğiyle, örneğin `{"movement_type":"waste","quantity":"100","unit":"g"}`
+ile kaydeder. Üretim komutu ve tarih alanı güncellemesi tüketim veya kalori kaydı oluşturmaz.

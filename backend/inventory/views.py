@@ -20,6 +20,7 @@ from ingredients.models import Ingredient
 from ingredients.search import localized, ranked
 
 from . import stock
+from .expiration import status_filter, today_for
 from .models import BulkReceipt, InventoryItem, StockMovement, StockThreshold, StorageLocation
 from .serializers import (
     BulkInput, ItemInput, ItemOutput, ListParams,
@@ -80,8 +81,9 @@ def named_foods(request):
 
 
 def hydrated(rows, request):
-    foods = named_foods(request)
-    return rows.prefetch_related(Prefetch("ingredient", queryset=foods))
+    names = named_foods(request).filter(pk=OuterRef("ingredient_id")).order_by()
+    return rows.select_related("ingredient__category").annotate(
+        localized_name=Subquery(names.values("display_name")[:1]))
 
 
 class InventoryPages(PageNumberPagination):
@@ -103,6 +105,10 @@ class InventoryList(generics.ListAPIView):
         serializer.is_valid(raise_exception=True)
         filters = serializer.validated_data
         rows = owned(self.request)
+        if "expiration_status" in filters:
+            rows = rows.filter(status_filter(filters["expiration_status"], today_for(self.request)))
+        if "expiration_type" in filters:
+            rows = rows.filter(expiration_type=filters["expiration_type"])
         if "storage_location" in filters:
             rows = rows.filter(storage_location=filters["storage_location"])
         if "category" in filters:
@@ -112,33 +118,31 @@ class InventoryList(generics.ListAPIView):
 
         term = filters.get("search")
         order = filters.get("ordering", "-added_at")
-        if term or order.lstrip("-") == "name":
-            if term:
-                foods = ranked(Ingredient.objects.all(), term, translated=False)
-                rows = rows.filter(ingredient_id__in=foods.order_by().values("pk"))
-            if order.lstrip("-") == "name":
-                names = named_foods(self.request).filter(pk=OuterRef("ingredient_id")).order_by()
-                rows = rows.annotate(name=Subquery(names.values("display_name")[:1]))
-        return hydrated(rows.order_by(order, "id"), self.request)
+        if term:
+            foods = ranked(Ingredient.objects.all(), term, translated=False)
+            rows = rows.filter(ingredient_id__in=foods.order_by().values("pk"))
+        if order.lstrip("-") == "name":
+            order = order.replace("name", "localized_name")
+        return hydrated(rows, self.request).order_by(order, "id")
 
     @mutation
     def post(self, request):
-        serializer = ItemInput(data=request.data)
+        serializer = ItemInput(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         item, = stock.add_items(request.user, [serializer.validated_data])
-        return Response(ItemOutput(hydrated(owned(request), request).get(pk=item.pk)).data, status=201)
+        return Response(ItemOutput(hydrated(owned(request), request).get(pk=item.pk), context={"request": request}).data, status=201)
 
 
 @method_decorator(never_cache, name="dispatch")
 class InventoryDetail(APIView):
     def get(self, request, pk):
         item = get_object_or_404(hydrated(owned(request), request), pk=pk)
-        return Response(ItemOutput(item).data)
+        return Response(ItemOutput(item, context={"request": request}).data)
 
     @mutation
     def patch(self, request, pk):
-        item = stock.edit_item(request.user, pk, request.data)
-        return Response(ItemOutput(hydrated(owned(request), request).get(pk=item.pk)).data)
+        item = stock.edit_item(request.user, pk, request.data, request=request)
+        return Response(ItemOutput(hydrated(owned(request), request).get(pk=item.pk), context={"request": request}).data)
 
     @mutation
     def delete(self, request, pk):
@@ -174,7 +178,7 @@ class Conflict(APIException):
 class Bulk(APIView):
     @transaction.atomic
     def post(self, request):
-        serializer = BulkInput(data=request.data)
+        serializer = BulkInput(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         items = serializer.validated_data["items"]
         digest = fingerprint(items)
@@ -191,11 +195,11 @@ class Bulk(APIView):
             BulkReceipt.objects.create(user=request.user, key=key, fingerprint=digest, item_ids=ids,
                                        response={"balances": balances})
 
-        existing = owned(request).filter(pk__in=ids).select_for_update().order_by("pk")
+        existing = owned(request).filter(pk__in=ids).select_for_update(of=("self",)).order_by("pk")
         lookup = {item.pk: item for item in hydrated(existing, request)}
         if len(lookup) != len(ids):
             raise Conflict()
-        result = ItemOutput([lookup[pk] for pk in ids], many=True).data
+        result = ItemOutput([lookup[pk] for pk in ids], many=True, context={"request": request}).data
         if receipt and receipt.response:
             for item, original in zip(result, receipt.response["balances"], strict=True):
                 item.update(original)

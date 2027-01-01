@@ -9,6 +9,7 @@ from ingredients.models import Ingredient
 
 from .conversion import CALCULATION_PRECISION, converted, stored, system_for
 from .models import InventoryItem, MovementType as Kind, StockMovement
+from .reminders import invalidate
 from .serializers import ItemInput, check_ingredients
 
 
@@ -69,13 +70,15 @@ def write_balance(item, state, kind, *, amount=None, description="", occurred_at
     movement = entry(item, kind, before, amount=amount, description=description,
                      occurred_at=occurred_at, conversion=conversion)
     movement.save()
+    if item.quantity == 0:
+        invalidate(item)
     return movement
 
 
 @transaction.atomic
-def edit_item(user, pk, data):
+def edit_item(user, pk, data, *, request=None):
     item = locked_item(user, pk)
-    serializer = ItemInput(item, data=data, partial=True)
+    serializer = ItemInput(item, data=data, partial=True, context={"request": request})
     serializer.is_valid(raise_exception=True)
     changes = serializer.validated_data
     if changes.keys() & {"ingredient_id", "unit"}:
@@ -84,7 +87,9 @@ def edit_item(user, pk, data):
     if replace:
         entry(item, Kind.REMOVAL, balance(item)).save()
         item.ingredient = Ingredient.objects.get(pk=changes["ingredient_id"])
-    for field in ("note", "storage_location"):
+    date_fields = ("purchased_date", "opened_date", "expiration_date", "expiration_type",
+                   "expiration_date_source", "manufacturer_storage_instructions")
+    for field in ("note", "storage_location", *date_fields):
         if field in changes:
             setattr(item, field, changes[field])
     unit = changes.get("unit", item.unit)
@@ -106,6 +111,8 @@ def edit_item(user, pk, data):
         write_balance(item, state, kind, conversion=info)
     else:
         item.save()
+    if replace or changes.keys() & {"expiration_date", "expiration_type", "expiration_date_source"}:
+        invalidate(item)
     return item
 
 

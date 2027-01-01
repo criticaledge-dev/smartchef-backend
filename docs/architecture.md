@@ -239,3 +239,64 @@ için kullanıcıya ait tüm adayları değerlendirme maliyeti vardır.
 Envanter testleri sorgu sayısını, hesap izolasyonunu, iki iş parçacığıyla
 eşzamanlı eksiltme ve tekrarları, veritabanı seviyesinde geçmiş korumasını,
 açılış migration'ını ve işlem geri almayı denetler.
+
+## Aşama 6.3 — Parti tarihleri ve hatırlatma yaşam döngüsü
+
+Parti modeli etiketteki takvim gününü DateField ile saklar. Saat ve UTC kaydırması
+etiketteki günü değiştirmez. Tarih türü ve tarih kaynağı ayrı seçimlerdir. Mevcut
+partilerde üç tarih de null, tür ve kaynak bilinmiyor olarak kalır. Gelecekte
+etiket okuma süreci, kullanıcı onayından sonra aynı alanları doldurabilir. Bu
+aşamada OCR, raf ömrü tahmini veya harici gönderim yoktur.
+
+UserProfile profil oluşturulduktan sonra mevcuttur. Envanter ise hesap açıldığı
+andan itibaren kullanılabilir. Bu nedenle ReminderPreference doğrudan hesaba
+bağlıdır. IANA saat dilimi seçilirse bu alanda saklanır. Aksi halde etkin Django
+saat dilimi kullanılır. Kullanıcıya ait ayar olmaması GET sırasında yazma üretmez.
+Takvim günü istek başına bir kez belirlenir. Komut tek bir UTC anını her kullanıcı
+için ayrı yerel güne çevirir. Kalan gün, iki takvim tarihi arasındaki işaretli farktır.
+Saat değişiminde 23 veya 25 saat süren günler için 24 saatlik bölüm kullanılmaz.
+
+`inventory.expiration` ortak değerlendirmeyi, aktif parti koşulunu, özet
+filtrelerini ve tarih sırasını tanımlar. Durum saklanmaz. Eşik yedi gündür.
+Bildirim günleri bağımsızdır. Liste ve özet miktarı sıfır olanları ve pasif
+malzemeleri dışında tutar. Bilinmeyen miktar sıfıra eşitlenmez. En yakın tarih
+önce gelir. Eşitlikte STT, ardından UUID önceliklidir. Mobil istemci parti adı,
+kimliği, üretici notu ve konumu birlikte gösterebilir. Tarihleri farklı partiler
+asla tek bir malzeme tarihi altında birleştirilmez.
+
+`recommendation_candidates(user, today, days=7)` tarih penceresinde yalnızca
+bilinen türde, etiketten girilmiş, pozitif miktarlı aktif partileri verir.
+`eligible_for_auto_recommendation` tek partinin tarih ve miktar elemesidir.
+Bu alan stok tahsisi veya tüketim izni değildir. Gelecekte tarif, alerji, diyet,
+önerme yasağı ve diğer kısıtlar ayrıca değerlendirilmelidir. Geçmiş STT, geçmiş
+TETT, belirsiz tür veya kaynak, miktarı veya tarihi bilinmeyen kayıtlar
+otomatik aday olamaz. Sonuçlar [etiket kaynaklarına](scientific-references.md#etiket-tarihleri)
+bağlıdır. SKT bilgisi hiçbir aşamada kendiliğinden israf hareketine dönüşmez.
+
+### Tekrarlanabilir üretim ve geçersiz kılma
+
+- `generate_expiration_reminders` yönetim komutu aday hesapları akış halinde okur.
+  Her hesap kendi atomik işlemini kullanır. Kayıt sırası sahip, UUID sıralı
+  partiler ve hatırlatmalar şeklindedir. Aynı sahibin ayar değişikliği ile paralel
+  üretim işlemleri sahip kilidi ile sıralanır. Stok hareketleri aynı parti
+  kilidini kullanır. Veritabanında parti, malzeme, etiket tarihi, tür, kaynak
+  ve gün eşiği birlikte benzersizdir. Bildirim türü ile gün eşiği birbiriyle
+  uyumlu olmalıdır. Geçmiş tarih için tek bir −1 işareti kullanılır.
+- Bekleyen hatırlatmalar tarih, ürün, tür, kaynak değiştiğinde ya da miktar
+  sıfırlandığında stok işlemiyle birlikte geçersiz olur. Parti silinirse bağlı
+  hatırlatmalar silinir. StockMovement geçmişi 6.2 kurallarını izler.
+  Not veya konum değişirse hatırlatma partinin güncel verisini gösterir.
+  Kullanıcı tercihlerini değiştirince geçersiz bekleyen satırlar kaldırılır.
+  Yeni eşiklere ilişkin satırları sonraki komut oluşturur. Geri alma parti,
+  hareket ve bekleyen bildirim durumunu birlikte korur.
+- GET komut çalıştırmaz. Gelen kutusu güncel parti ile sahiplik, malzeme, tarih,
+  tür, kaynak ve etkinliği karşılaştırır. Okunmuş uyarılar güncel kayda
+  bağlı kaldığı sürece tarihsel olarak listelenebilir. Önceki aşamalardan
+  kalan uyarılar okunmamış sayısına katılmaz. Okunma değişikliği sahip filtresi
+  ve satır kilidiyle uygulanır. Okunmuş satır tekrar okundu işaretlenirse
+  ilk okuma zamanı korunur.
+- Tarih özeti filtreli SQL sayımları ve tek okunmamış sayımı kullanır. Konum ve
+  malzeme adı için toplu ilişkiler kullanılır. Kullanıcıya özgü tarihler,
+  okuma işaretleri veya kişisel tercih sonuçları global olarak önbelleğe alınmaz.
+  Testler tek ve 21 partide aynı sorgu sayısını, iki paralel üreticinin tek
+  bildirimi, stok yazımında geri almayı ve farklı yerel günleri karşılaştırır.

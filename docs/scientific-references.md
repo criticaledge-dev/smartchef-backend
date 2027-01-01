@@ -445,3 +445,35 @@ Kaynak ve kural eşleşmesi tek başına etiket veya laboratuvar doğrulaması s
 - [AB 1924/2006 eki](https://eur-lex.europa.eu/eli/reg/2006/1924/oj) temelinde protein enerjisi toplam enerjinin en az %20'si (4 kcal/g), katı gıda için yağ en çok 3 g/100 g. Yağ ölçütü pişirme öncesi katı karışım ön taramasıdır. İçecekler, pişmiş ürün veya etiket beyanı için kullanmayın. Eksik değerler belirsiz kalır.
 - [Beslenme örüntüleri](https://www.mayoclinic.org/healthy-lifestyle/nutrition-and-healthy-eating/in-depth/vegetarian-diet/art-20046446) için tek tarif günlük programı doğrulamaz. Keto, düşük karbonhidrat, Akdeniz ve paleo seçimlerinde tek tariften kesin karar çıkmaz. Kişisel günlük ve öğün hedefleri ayrı karşılaştırılır.
 - [Yoğurt](https://www.law.cornell.edu/cfr/text/21/131.200) ve [makarna](https://www.law.cornell.edu/cfr/text/21/139.110) standartları ürün kimliğine yardımcı olur. [HAK](https://www.hak.gov.tr/akredite-kuruluslar) ve [OU](https://oukosher.org/blog/news/kosher-sensitive-ingredients-in-the-dairy-industry/) kaynakları belge kapsamı ve katkıların kökeniyle sınırlıdır. Etiketi ve çapraz bulaşmayı ayrıca kontrol edin.
+
+## Etiket tarihleri
+
+Mobil istemci API'deki `reference_slugs` dizisini alır. Her kod
+`GET /api/v1/nutrition/references/{slug}/` yoluyla okunabilir. Kaynaklar
+`inventory.0004_expiration_references` veri migration'ında kayıtlıdır.
+Tam liste için `GET /api/v1/nutrition/references/` kullanılır.
+
+- `tgk-date-marking` — [Türk Gıda Kodeksi Gıda Etiketleme ve Tüketicileri Bilgilendirme Yönetmeliği](https://isparta.tarimorman.gov.tr/Belgeler/Haber/2019/G%C4%B1da%20Etiketleme%20Y%C3%B6netmeli%C4%9Fi%20Bilgilendirme%20Toplant%C4%B1s%C4%B1%20D%C3%BCzenlendi/T%C3%BCrk%20G%C4%B1da%20Kodeksi%20G%C4%B1da%20Etiketleme%20ve%20T%C3%BCketicileri%20Bilgilendirme%20Y%C3%B6netmeli%C4%9Fi.pdf).
+  Madde 27, mikrobiyolojik açıdan kolay bozulabilen gıdalarda son tüketim
+  tarihini ayırır ve bu tarih aşıldığında ürünü güvenilir olmayan gıda kabul
+  eder. Madde 28 muhafaza ve kullanım koşullarını, Ek-7 tarih gösterimini açıklar.
+- `ministry-stt-tett` — [Tarım ve Orman Bakanlığı, Kırklareli İl Müdürlüğü: STT ve TETT farkı](https://kirklareli.tarimorman.gov.tr/Haber/2079/Gida-Etiketlerinin-Onemi-Israfa-Karsi-Stt-Ve-Tett-Kavramlarinin-Farki).
+  Son tüketim tarihi (STT, use by) geçmiş ürünü tüketmeyin. Tavsiye edilen
+  tüketim tarihi (TETT, best before), belirtilen koşullarda kalite özelliklerinin
+  korunmasıyla ilgilidir. Geçmiş TETT için uygulama kullanıcı kontrolü ister.
+  Ürünün durumu, saklama talimatı ve ambalaj bütünlüğü ayrıca değerlendirilmelidir.
+- `eu-date-marking` — [Regulation (EU) No 1169/2011, Articles 24–25 and Annex X](https://eur-lex.europa.eu/eli/reg/2011/1169/2025-04-01/eng/pdf#page=18).
+  Use by and best before have different meanings. Check storage conditions
+  and the manufacturer's instructions after opening. An unexpired date by
+  itself cannot guarantee safety.
+
+Her iki geçmiş tarih de otomatik öneri adaylarından çıkarılır. Tarih türü
+bilinmiyorsa temkinli davranılır. Kayıt kaynağı manuel tahmin ise kullanıcının
+girdiği tarih gösterilir. Satın alma, açma, malzeme kategorisi, besin kaydı
+ve saklama konumu kullanılarak tarih hesaplanmaz. Ay veya yıl düzeyindeki
+etikete varsayımsal gün eklenmez. Geçerli bir tam tarih yoksa gün farkı null kalır.
+
+Yedi günlük liste penceresi ve 7, 3, 1, 0 gün bildirim ayarları uygulama
+varsayılanlarıdır. Ürüne özgü saklama süresi ya da mevzuat eşiği olarak
+kullanılmaz. Etiketteki tarih kullanıcı tarafından girilir. Üretici etiketi
+kaynağı seçildiğinde uygulama etiketi bağımsız olarak doğrulamış olmaz.

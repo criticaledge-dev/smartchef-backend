@@ -152,3 +152,38 @@ Hesaplama yoğun isteklerde süre ve bellek aday tarif ve satır sayısıyla art
 Arama, porsiyon protein alt sınırı, profil kontrolü ve azalan protein sıralamasıyla
 son sayfa istenir. Sorgu sayısı tek tarifli başlangıç ölçümüyle karşılaştırılır.
 Üretim kataloğuna sentetik tarif eklenmez.
+
+## Kişisel mutfak envanteri (6.1)
+
+`inventory.InventoryItem` bir kullanıcının tek saklama kaydıdır. UUID parti kimliği
+olarak da kullanılabilir. Kullanıcı, malzeme ve konum üçlüsü benzersiz değildir.
+Böylece farklı paketler veya ileride ayrı son kullanma tarihleri aynı katalog
+satırına işaret edebilir. `Ingredient` ilişkisi PROTECT, kullanıcı ilişkisi CASCADE
+kullanır. Profil ve mutfak tercihlerinin varlığı giriş için ön koşul değildir.
+Kimlik JWT'den alınır. Ayrıntı, kilitleme, liste, özet ve tekrar okuması kullanıcı
+ile sınırlandırılır. Silme yalnızca kullanıcının kendi satırına uygulanır.
+
+Miktar Decimal(14,6) veya null olabilir. Sıfır bilinen miktardır. Veritabanı
+kısıtları konum, kaynak, birim ve miktar ilişkisini de doğrular. Birim seçenekleri
+RecipeIngredient.Unit ile ortaktır. Büyük yumurta için mevcut FDC kimlik koşulu
+korunur. Ölçü girilmesi gram dönüşümünün mevcut olduğunu göstermez. Uygulama
+miktarları toplamaz veya otomatik dönüştürmez. Bu aşamada kullanıcı yalnızca
+manuel kayıt ekleyebilir. Görsel, alışveriş listesi ve barkod kaynakları gelecekteki
+işlemler için ayrılmıştır.
+
+Liste, mevcut katalog aramasını ve çeviri tablolarını kullanır. Ad sıralaması
+yerelleştirilmiş ada, eşitlikler UUID'ye göre yapılır. Malzeme ve kategori
+bilgileri sayfa için topluca getirilir. Tarih, malzeme ve konum indekslerinin
+ilk alanı kullanıcıdır. Özet tek toplama sorgusunda sıfır sayılı konumları da döndürür.
+
+POST, PATCH, DELETE ve bulk işlemleri transaction içinde çalışır. PATCH,
+mevcut satırı kilitledikten sonra kısmi girdiyi doğrular. Böylece farklı alanlara
+yapılan eşzamanlı düzenlemeler korunur. Aynı alanda son başarılı yazım geçerlidir.
+Toplu işlem önce sahibi kilitler. Malzeme kimlikleri tutarlı sırada kilitlenir.
+BulkReceipt tablosunda kullanıcı ve anahtar birlikte benzersizdir. Doğrulanmış
+satırların SHA-256 özeti ve sıralı UUID dizisi aynı işlemde saklanır.
+Geçersiz veya başarısız istek anahtar tüketmez. Anahtarlar kullanıcı silinene
+kadar korunur. Tekrarlar yeni satır oluşturmaz ve düzenlenmiş kayıtları geri
+almaz. Silinmiş bir kaydı yeniden oluşturmamak için bu durumda 409 döner.
+Geçmiş işlemlerin kişisel notları makbuza kopyalanmaz. Tekli POST ayrı bir
+parti ekler. Toplu işlemdeki tekrar koruması tekli POST için uygulanmaz.

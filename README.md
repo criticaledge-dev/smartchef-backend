@@ -888,3 +888,68 @@ Sınırlar dahildir. Tekrarlanan anahtarlar, çelişen sınırlar ve bilinmeyen 
   değerlerinden birini kullanın. Başına `-` eklemek azalan sıralamayı seçer.
   Arama varsa en alakalı, yoksa yerelleştirilmiş ada göre ilk tarifler gelir.
   Eşitlikler artan kimlikle çözülür. Eksik değerler iki yönde de sonda yer alır.
+
+## Aşama 6.1 — Kişisel mutfak envanteri
+
+API imajını güncelledikten sonra `docker compose exec api python manage.py migrate`
+ve `docker compose exec api python manage.py test inventory` çalıştırın.
+Tüm isteklerde `Authorization: Bearer <access>` gerekir. Kullanıcı profili oluşturmadan
+envantere kayıt yapılabilir. Önce `GET /api/v1/ingredients/?search=tomato` ile
+malzemenin yerel `id` değerini alın. Örneklerdeki 12 yerine bu kimliği yazın.
+
+| Yöntem ve yol | Davranış |
+| --- | --- |
+| GET /api/v1/inventory/storage-locations/?lang=tr | Beş konumun kodu ve TR/EN adları |
+| GET /api/v1/inventory/ | Kendi kayıtlarınızı sayfalar |
+| POST /api/v1/inventory/ | Tek kayıt oluşturur (201) |
+| GET /api/v1/inventory/{id}/ | UUID ile kayıt detayı |
+| PATCH /api/v1/inventory/{id}/ | Yalnızca gönderilen alanları değiştirir |
+| DELETE /api/v1/inventory/{id}/ | Envanter satırını siler (204). Malzeme katalogda kalır. |
+| GET /api/v1/inventory/summary/ | Tüm kişisel envanterin sayıları |
+| POST /api/v1/inventory/bulk/ | Tek işlemde 1–100 satır ekler |
+
+Tek kayıt örneği:
+
+```json
+{"ingredient_id":12,"storage_location":"refrigerator","quantity":"0.750","unit":"kg","note":"Açılmış paket"}
+```
+
+Yalnızca `ingredient_id` zorunludur. Konum belirtilmezse `other` seçilir.
+Konum kodları `refrigerator`, `freezer`, `pantry`, `countertop`, `other`.
+Miktarı atlamak veya `null` göndermek bilinmeyen miktarı temsil eder.
+Sıfır bilinen bir miktardır. Bilinen miktarda birim zorunludur. Tarif malzemeleriyle
+aynı birim kodlarını kullanın. Bilinmeyen miktarda birim boş bırakılabilir.
+Miktar en fazla 8 tam, 6 kesir basamaklıdır. Ondalık yanıtlar metindir.
+`note` en fazla 1.000 karakterdir. PATCH ile miktarı bilinmeyene çevirmek için
+`{"quantity":null,"unit":""}` gönderebilirsiniz. Kaynak otomatik olarak `manual` atanır.
+Kullanıcı, kaynak, UUID ve zaman damgaları istemciden kabul edilmez.
+
+**Arama örneği:** `GET /api/v1/inventory/?search=domates&lang=tr&quantity_known=true&ordering=name&page=1&page_size=10`
+
+- `search` Türkçe ve İngilizce adları, çevirileri ve alternatif adları tarar.
+  Yanıt dili için `lang=tr|en` veya Accept-Language kullanın.
+- `category` kategori slug'ını, `storage_location` konum kodunu alır.
+  `quantity_known=true|false` sıfır ile bilinmeyen miktarı ayırır.
+- `ordering` için `name,-name,added_at,-added_at` kullanılabilir.
+  Varsayılan en yeni kayıttır. `page_size` 1–100 arasında, varsayılan 10'dur.
+  Yanıtta `count,next,previous,results` yer alır.
+- Özet `total_items,unique_ingredients,unknown_quantity_count,by_location` döndürür.
+  Aynı malzemenin iki paketi iki kayıt ve bir benzersiz malzeme olarak sayılır.
+
+**Toplu kayıt** için yeni bir işlem anahtarı üretin. Ağ hatasında aynı anahtarı
+ve aynı satır sırasını koruyun. Aşağıdaki örnekte iki paket ayrı kaydedilir.
+
+```http
+POST /api/v1/inventory/bulk/
+Content-Type: application/json
+Authorization: Bearer <access>
+Idempotency-Key: <bu-işlem-için-üretilen-uuid>
+
+{"items":[{"ingredient_id":12,"storage_location":"pantry"},{"ingredient_id":12,"quantity":0,"unit":"g"}]}
+```
+
+İlk yanıt 201'dir. Aynı kullanıcının tekrarı 200 ve aynı UUID'lerle kayıtların
+güncel hallerini döndürür. Aynı anahtarda farklı içerik veya silinmiş satır
+409 verir. Eksik anahtar, geçersiz satır ya da geçersiz birim 400 verir.
+Başka kullanıcıya ait kayıt 404, eksik veya geçersiz JWT 401 döndürür.
+Tek bir satır bile geçersizse hiçbir kayıt eklenmez.

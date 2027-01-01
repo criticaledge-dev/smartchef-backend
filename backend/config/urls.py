@@ -5,6 +5,7 @@ from ingredients.allergens import IngredientAllergens
 from ingredients.views import Autocomplete, CategoryList, IngredientAmounts, IngredientDetail, IngredientList, Translations
 
 urlpatterns = [
+    path("api/v1/inventory/", include("inventory.urls")),
     path("api/v1/ingredients/<int:pk>/allergens/", IngredientAllergens.as_view(), name="ingredient-allergens"),
     path("api/v1/recipes/", include("recipes.urls")),
     path("api/v1/nutrition/", include("nutrition.urls")),

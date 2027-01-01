@@ -842,3 +842,43 @@ belirli ekler için `optional_positions=3,5` kullanın. Sonucu değişiklikten s
 `compatible` yalnızca kaydedilmiş kısıtlar ve bilinen içerik için geçerlidir.
 Gıda güvenliği garantisi vermez. Güncel etiketi ve çapraz bulaşma riskini ayrıca kontrol edin.
 [Kapsam ve ölçütler](docs/scientific-references.md#alerjenler)
+
+## Aşama 5.8 — Tarif arama
+
+JWT ile önce `GET /api/v1/recipes/filters/?lang=tr` çağrısından seçeneklerin kodlarını alın.
+Örnek liste isteği:
+
+```http
+GET /api/v1/recipes/?search=tofu&max_calories=600&min_protein=25&max_total_minutes=30&compatible_only=true&ordering=-protein
+```
+
+`GET /api/v1/recipes/` ve `mine/` aynı filtreleri kullanır. Sayfa boyutu 10'dur.
+`lang=tr|en` veya Accept-Language ile adları seçebilirsiniz. Arama iki dili birlikte tarar.
+Filtreler birlikte uygulanır. Listeleri virgülle ayırın. En çok 20 benzersiz değer ve
+400 karakter, tekil alanlarda en çok 100 karakter kullanın. Bayraklar `true` veya `false` alır.
+Sınırlar dahildir. Tekrarlanan anahtarlar, çelişen sınırlar ve bilinmeyen parametreler HTTP 400 döndürür.
+
+- Tarif için `meal_type,cuisine,category,tags,difficulty` aynı alan içinde herhangi bir seçimle eşleşir.
+  `is_system=true` sistem tariflerini, `false` kendi tariflerinizi gösterir.
+  `min_prep_minutes,max_prep_minutes,min_cook_minutes,max_cook_minutes,max_total_minutes` süreleri dakikayla sınırlar.
+- `include_ingredients=12,34&match_mode=all` iki kimliği de arar. `any` bir tanesini yeterli bulur.
+  `exclude_ingredients` listedeki herhangi bir kimliği içeren tarifi eler.
+  `include_optional=false` varsayılandır. Opsiyonel satırlar malzeme aramasına, kimlik
+  filtrelerine, porsiyon hesabına ve uyumluluğa yalnızca `include_optional=true` ile girer.
+- Porsiyon başına enerji için `min_calories,max_calories` (kcal), besinler için
+  `min_protein,max_protein,min_carbs,max_carbs,min_fat,max_fat,min_fiber,max_fiber` (g) kullanın.
+  `max_sodium` mg, `max_saturated_fat` g alır. Eksik değerler sayısal filtreden geçmez.
+- `compatible_only=true` veya `use_profile_preferences=true` kayıtlı tercihleri uygular.
+  Eksik profil, belirsizlik ve kesin ihlal sonuçtan çıkarılır. `diet_type`, `exclude_allergens`
+  ve `special_diets` yalnızca bu isteğe kısıt ekler. Eklenen özel diyetler kesin uygulanır.
+  Uyum kontrolü güncel etiket ve çapraz bulaşma kontrolünün yerini tutmaz.
+- `equipment` listelenen tüm araçları gerektirir. `available_equipment_only` eldeki
+  ekipmanın yeterliliğini denetler. Bilinmeyen envanterde sonuç çıkmaz. Bilinen boş
+  envanterde araç gerektirmeyen tarifler kalır. `use_profile_time` ve `use_profile_skill`
+  kullanıcıya ait süre sınırlarını ve beceri düzeyini uygular.
+- `favorites_only,min_average_rating,min_rating_count,min_my_rating,previously_cooked,never_cooked,exclude_do_not_recommend`
+  puan ve geçmiş filtreleridir. Genel puan ve oy sayısı tüm değerlendirmeleri kapsar.
+- `ordering` için `relevance,name,total_minutes,calories,protein,average_rating,rating_count,times_cooked,created_at`
+  değerlerinden birini kullanın. Başına `-` eklemek azalan sıralamayı seçer.
+  Arama varsa en alakalı, yoksa yerelleştirilmiş ada göre ilk tarifler gelir.
+  Eşitlikler artan kimlikle çözülür. Eksik değerler iki yönde de sonda yer alır.

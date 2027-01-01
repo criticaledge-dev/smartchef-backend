@@ -120,3 +120,29 @@ uyum verilmez. Sonuç kullanıcılar arasında önbelleğe alınmamalıdır.
 bileşime sahip. Toplam 111 kaydın kökeni belirsiz. 9.300 bulgunun 182'si contains,
 63'ü may_contain, 3.141'i unknown ve 5.914'ü not_detected_in_known_ingredients.
 Son durum yalnızca bilinen bileşenlerle sınırlıdır. Üretici analizi anlamına gelmez.
+
+## Tarif arama ve filtreleme
+
+RecipeList hem liste hem kişisel liste için visible(user) ile başlar. filters/ seçenekleri de
+aynı görünür tariflerden kategori ve etiket çıkarır. PostgreSQL sorgusu süre, tarihçe,
+ekipman ve kimlik koşullarını sayfalama öncesinde uygular. Malzeme koşulları EXISTS ile
+sınanır. Aynı tarife birden fazla satır eşleşmesi sonuçları çoğaltmaz. TR/EN adlar
+normalize edilir. Tam başlık, başlık parçası, malzeme, üst veri, açıklama ve trigram
+benzerliği sırasıyla değerlendirilir. Alias ve çeviriler ingredients.search.ranked üzerinden
+mevcut pg_trgm indekslerini kullanır. Tarif başlıklarında benzerlik SQL ile hesaplanır.
+Etiket, kategori ve öğün için GIN, aktif ad ve UUID için kısmi B-tree indeksleri kullanılır.
+
+Besin ve uyumluluk filtreleri için adayların satırları ve paylaşılan malzeme kayıtları
+toplu getirilir. Besin motorunun tek istekte ürettiği porsiyon hesabı evaluate ile paylaşılır.
+SearchPolicy aynı istekte profil verisini bir kez alır. İstek parametreleri profilin kesin
+kısıtlarını kaldıramaz. Normal liste varsayılan olarak uyumluluk değerlendirmesi yapmaz.
+Kullanıcıya özel etkileşim ve pişirme geçmişi görünürlük sorgusundaki kullanıcıya bağlıdır.
+Sayfa seçimi bütün adaylar değerlendirildikten sonra yapılır. SQL ile tamamlanabilen
+sorgularda veritabanı sayfalaması korunur. Türetilmiş değerler kalıcı olarak saklanmaz.
+Hesaplama yoğun isteklerde süre ve bellek aday tarif ve satır sayısıyla artar.
+
+Ölçüm için Django test veritabanında recipes.test_discovery çalıştırılır.
+1.001 adaylı senaryoda 1.000 sentetik tarifin her birinde üç satır vardır.
+Arama, porsiyon protein alt sınırı, profil kontrolü ve azalan protein sıralamasıyla
+son sayfa istenir. Sorgu sayısı tek tarifli başlangıç ölçümüyle karşılaştırılır.
+Üretim kataloğuna sentetik tarif eklenmez.

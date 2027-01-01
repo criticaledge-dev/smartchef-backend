@@ -1,9 +1,11 @@
 from django.urls import path
 
+from .discovery import FilterOptions
 from .views import RecipeCollection, RecipeDetail, RecipeList, RecipeNutrition, ScaleRecipe
 from .personal import Activity, Cook, Favorites, History, HistoryItem, Statistics
 
 urlpatterns = [
+    path("filters/", FilterOptions.as_view(), name="recipe-filters"),
     path("<uuid:pk>/compatibility/", RecipeNutrition.as_view(compatibility=True), name="recipe-compatibility"),
     path("<uuid:pk>/nutrition/", RecipeNutrition.as_view(), name="recipe-nutrition"),
     path("<uuid:pk>/scale/", ScaleRecipe.as_view(), name="recipe-scale"),

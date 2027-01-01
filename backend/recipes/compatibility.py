@@ -107,17 +107,31 @@ def preferences_for(user):
     ).first()
 
 
+class SearchPolicy:
+    """Read preferences once and keep request overrides out of persisted models."""
+
+    def __init__(self, user, params):
+        self.require_profile = params.get("use_profile_preferences") or params.get("compatible_only")
+        self.profile = preferences_for(user) if self.require_profile else None
+        self.diet = params.get("diet_type")
+        self.allergies = set(params.get("exclude_allergens", ()))
+        self.strict = params.get("special_diets", ())
+
+
 def evaluate(recipe, user, *, include_optional=False, optional_positions=(), lang="en",
-             servings=None, unit_system="us", day=None, meal_type=None):
+             policy=None, nutrition=None, servings=None, unit_system="us", day=None, meal_type=None):
     lines = selected_lines(recipe, include_optional, optional_positions)
-    prefs = preferences_for(user)
+    prefs = policy.profile if policy else preferences_for(user)
     diet = prefs.diet_type if prefs else None
     allergies = {a.code for a in prefs.allergies.all()} if prefs else set()
     intolerances = [i.code for i in prefs.intolerances.all()] if prefs else []
     religions = [i.code for i in prefs.religious_restrictions.all()] if prefs else []
     choices = {i.ingredient_id: i.kind for i in prefs.ingredient_choices.all()} if prefs else {}
     selections = {d.code: d.mode for d in prefs.special_diets.all()} if prefs else {}
-    nutrition = recipe_nutrition(recipe, servings or recipe.default_servings, include_optional=include_optional,
+    if policy:
+        allergies.update(policy.allergies)
+        selections.update(dict.fromkeys(policy.strict, "strict"))
+    nutrition = nutrition or recipe_nutrition(recipe, servings or recipe.default_servings, include_optional=include_optional,
                                  optional_positions=optional_positions, unit_system=unit_system, lang=lang)
     if day is not None:
         personalize(nutrition, user, day, meal_type)
@@ -149,11 +163,11 @@ def evaluate(recipe, user, *, include_optional=False, optional_positions=(), lan
         reasons.append(entry)
         return entry
 
-    if not prefs:
+    if not prefs and (not policy or policy.require_profile):
         explain("preferences", "missing", CHECK)
-    elif recipe.cuisine_id in {c.code for c in prefs.favorite_cuisines.all()}:
+    elif prefs and recipe.cuisine_id in {c.code for c in prefs.favorite_cuisines.all()}:
         matches.append(dict(kind="cuisine", code=recipe.cuisine_id))
-    interaction = RecipeInteraction.objects.filter(user=user, recipe=recipe).first()
+    interaction = None if policy else RecipeInteraction.objects.filter(user=user, recipe=recipe).first()
     if interaction and interaction.favorited_at:
         matches.append(dict(kind="favorite_recipe"))
     if interaction and interaction.recommendation_preference != "normal":
@@ -205,6 +219,8 @@ def evaluate(recipe, user, *, include_optional=False, optional_positions=(), lan
             state = religion(code, assessment)
             if state != OK:
                 result["religious_conflicts"].append(explain("religion", code, state, row))
+        if policy and policy.diet:
+            explain("diet", policy.diet, diet_check(policy.diet, assessment), row)
         state = diet_check(diet, assessment) if diet else CHECK
         if diet == "flexitarian" and assessment and assessment.origin == "meat":
             matches.append(dict(row, kind="flexitarian_meat"))
@@ -234,6 +250,6 @@ def evaluate(recipe, user, *, include_optional=False, optional_positions=(), lan
             interaction and interaction.recommendation_preference == "never"),
         diet_compatibility=dict(diet_type=diet, status=combine(diet_states)),
         uncertain_ingredients=list(unknown.values()), suggested_optional_exclusions=sorted(suggested),
-        references=reference_list(refs, lang),
+        references=[] if policy else reference_list(refs, lang),
     )
     return result

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
+from django.contrib.postgres.indexes import GinIndex
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
@@ -37,6 +38,13 @@ class Recipe(models.Model):
 
     class Meta:
         ordering = ["name_en", "pk"]
+        indexes = [
+            GinIndex(fields=["meal_types"], name="recipe_meal_types_gin"),
+            GinIndex(fields=["categories"], name="recipe_categories_gin"),
+            GinIndex(fields=["tags"], name="recipe_tags_gin"),
+            models.Index(fields=["name_en", "id"], condition=Q(is_active=True), name="recipe_active_en"),
+            models.Index(fields=["name_tr", "id"], condition=Q(is_active=True), name="recipe_active_tr"),
+        ]
         constraints = [
             models.CheckConstraint(condition=Q(default_servings__gt=0), name="recipe_positive_servings"),
             models.CheckConstraint(condition=Q(prep_minutes__gt=0) | Q(cook_minutes__gt=0),

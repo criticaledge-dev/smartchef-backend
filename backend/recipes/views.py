@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.views.decorators.cache import never_cache
 from django.utils.decorators import method_decorator
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, serializers
 from rest_framework.exceptions import PermissionDenied
@@ -10,6 +10,7 @@ from rest_framework.response import Response
 
 from ingredients.localization import language
 from .models import Recipe, RecipeIngredient
+from .discovery import discover, parse
 from .serializers import Detail, RecipeInput, Summary
 
 
@@ -129,13 +130,11 @@ class RecipeList(generics.ListAPIView):
         rows = visible(self.request.user).prefetch_related("equipment")
         if self.mine:
             rows = rows.filter(creator=self.request.user)
-        query = self.request.query_params.get("search", "").strip()
-        if query:
-            rows = rows.filter(Q(name_en__icontains=query) | Q(name_tr__icontains=query))
-        return rows.order_by("name_" + language(self.request), "id")
+        params = parse(self.request.query_params)
+        return discover(rows, self.request.user, params, params.get("language", language(self.request)))
 
     def get_serializer_context(self):
-        return {**super().get_serializer_context(), "lang": language(self.request)}
+        return {**super().get_serializer_context(), "lang": self.request.query_params.get("language", language(self.request))}
 
 
 class RecipeCollection(RecipeList):

@@ -1,10 +1,13 @@
 from django.urls import path
 
+from .availability_views import AvailabilityView
 from .discovery import FilterOptions
 from .views import RecipeCollection, RecipeDetail, RecipeList, RecipeNutrition, ScaleRecipe
 from .personal import Activity, Cook, Favorites, History, HistoryItem, Statistics
 
 urlpatterns = [
+    path("available/", AvailabilityView.as_view(), name="recipes-available"),
+    path("<uuid:pk>/availability/", AvailabilityView.as_view(), name="recipe-availability"),
     path("filters/", FilterOptions.as_view(), name="recipe-filters"),
     path("<uuid:pk>/compatibility/", RecipeNutrition.as_view(compatibility=True), name="recipe-compatibility"),
     path("<uuid:pk>/nutrition/", RecipeNutrition.as_view(), name="recipe-nutrition"),

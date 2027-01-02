@@ -101,9 +101,7 @@ def display(value, unit, lang):
     return label, LABELS[unit][lang == "en"] if unit in LABELS else unit
 
 
-def scale_recipe(recipe, servings=None, *, profile_servings=None, unit_system="us", lang="en"):
-    if unit_system not in SYSTEMS or lang not in ("tr", "en"):
-        raise ValueError("Unknown unit system or language.")
+def serving_target(recipe, servings, profile_servings):
     base = recipe.default_servings
     source, target = "recipe", base
     if servings is not None:
@@ -112,6 +110,14 @@ def scale_recipe(recipe, servings=None, *, profile_servings=None, unit_system="u
         source, target = "profile", profile_servings
     if type(target) is not int or not 1 <= target <= 20 or base <= 0:
         raise ValueError("Servings must be an integer from 1 to 20.")
+    return source, target
+
+
+def scale_recipe(recipe, servings=None, *, profile_servings=None, unit_system="us", lang="en"):
+    if unit_system not in SYSTEMS or lang not in ("tr", "en"):
+        raise ValueError("Unknown unit system or language.")
+    base = recipe.default_servings
+    source, target = serving_target(recipe, servings, profile_servings)
     items, missing, warnings = [], [], []
     with localcontext() as ctx:
         ctx.prec = CALCULATION_PRECISION

@@ -1133,3 +1133,30 @@ Bildirimler yalnızca uygulama içindedir. Dış servis veya zamanlayıcı kurul
 Tarihi geçen parti silinmez, miktarı korunur. Kullanıcı atığı mevcut
 `POST {id}/movements/` isteğiyle, örneğin `{"movement_type":"waste","quantity":"100","unit":"g"}`
 ile kaydeder. Üretim komutu ve tarih alanı güncellemesi tüketim veya kalori kaydı oluşturmaz.
+
+## Faz 6.4 — Envanterle tarif karşılaştırma
+
+JWT ile giriş yaptıktan sonra listeyi veya tek bir tarifi sorgulayın.
+
+- `GET /api/v1/recipes/available/?servings=2&min_match_percentage=50&ordering=-max_servings&lang=tr&page=1`
+- `GET /api/v1/recipes/{id}/availability/?servings=3&optional_positions=2,4&unit_system=us&lang=en`
+
+`servings` 1–20 arasındadır. Belirtilmezse önce profil, ardından tarif porsiyonu
+kullanılır. `include_optional=true` tüm isteğe bağlı satırları seçer. Tek tarifte
+`optional_positions` ile belirli satırlar seçilebilir. İki seçimi birlikte kullanmayın.
+
+Liste, tarif arama filtrelerini destekler. `fully_available_only=true` fiziksel
+miktarı yeterli tarifleri getirir. `compatible_only=true` beslenme, mutfak ve
+öneri tercihlerini denetler. `max_missing_ingredients` evde bulunmayan benzersiz
+malzemeleri sınırlar. `min_match_percentage` 0–100 arasındadır. `ordering` için
+`ingredient_coverage_percentage`, `presence_percentage`, `max_servings`,
+`missing_ingredient_count`, `sufficient_ingredient_count` veya keşif sıralamaları
+kullanılabilir. Azalan sıra için başına `-` koyun.
+
+`ingredients` altında ihtiyaç, stok, açık ve parti ayrıntıları bulunur. İki
+kişiye 300 g gereken malzemeden 200 g varsa açık 100 g olur. 900 g ile en çok
+6 kişilik yemek hazırlanabilir. `max_servings_uncertain=true` ise sayı doğrulanabilen
+alt sınırdır. `date_eligible` tarih kontrolünü geçen partilerle hesabı tekrarlar.
+`usage_plan` uygun partilerden karşılanabilen kısmı gösterir.
+`eligible_for_auto_recommendation` ayrıca kesin kullanıcı kısıtlarını dikkate alır.
+Bu istekler stok miktarını değiştirmez ve tüketim kaydı oluşturmaz.

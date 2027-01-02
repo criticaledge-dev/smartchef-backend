@@ -300,3 +300,33 @@ bağlıdır. SKT bilgisi hiçbir aşamada kendiliğinden israf hareketine dönü
   okuma işaretleri veya kişisel tercih sonuçları global olarak önbelleğe alınmaz.
   Testler tek ve 21 partide aynı sorgu sayısını, iki paralel üreticinin tek
   bildirimi, stok yazımında geri almayı ve farklı yerel günleri karşılaştırır.
+
+## Faz 6.4 — Tarif ve parti eşleştirmesi
+
+`recipes/availability_views.py` kullanıcının erişebildiği tarifleri keşif sorgusundan
+alır. Malzeme, çeviri, besin, alerjen ve ekipman ilişkilerini toplu yükler.
+Profil, mutfak, yerel gün ve kullanıcıya ait aktif partiler istek kapsamında okunur.
+`inventory/availability.py` yalnız malzeme kimliğini kullanır. Besin, uyumluluk
+ve miktar hesapları aynı tarif satırlarını kullanır. Tekrarlanan kimlikler önce
+birleştirilir. İhtiyaçlar doğrulanmış stok dönüşümleriyle ortak birime getirilir.
+Tarif satırındaki özel gram değeri başka bir partiye uygulanmaz.
+
+- N benzersiz seçili kimlik, S kesin yeterli kimlik, P stokta görülen kimlik
+  sayısıdır. Karşılama yüzdesi 100 × S / N, bulunma yüzdesi 100 × P / N'dir.
+  Miktarı bilinmeyen parti yalnız bulunma hesabına katılır.
+- Bilinen toplam × temel porsiyon ≥ temel ihtiyaç × istenen porsiyon ise miktar
+  yeterlidir. Aksi halde bilinmeyen miktar veya uyumsuz birim kesin açığı belirsiz
+  bırakır. Decimal sonuçları API'de metin olarak taşınır.
+- Her kimlik için tam porsiyon alt sınırı floor(bilinen toplam × temel porsiyon /
+  temel ihtiyaç) ile hesaplanır. Tarif en küçük sonuçla ve 20 ile sınırlanır.
+  Fiziksel stok ve tarih denetiminden geçen stok için hesap ayrıdır.
+- Tarih servisi yerel günde parti uygunluğunu belirler. Kullanım sırası etiket
+  tarihi, eklenme zamanı ve UUID'dir. Süresi geçmiş, tarihi bilinmeyen veya
+  tahmini partiler otomatik plana girmez. Plan rezervasyon yapmaz.
+- Otomatik öneri için uygun partiler tüm ihtiyacı karşılamalı, uyumluluk
+  denetimi olumlu olmalı, kullanıcı tarifi engellememiş olmalı ve ekipman ile
+  süre kontrolleri geçmelidir. Kişisel sonuçlar ortak önbellekte tutulmaz.
+- Filtreleme ve sıralama sayfalamadan önce uygulanır. Eşitlikte UUID sırası
+  korunur. SQL sayısı sabit kalsa da adayların ve parti ayrıntılarının bellekte
+  değerlendirilmesi katalog büyüdükçe süre ve bellek maliyeti yaratır.
+  Testler izole Django veritabanında 1 ve 1.000 tarifi karşılaştırır.

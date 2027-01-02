@@ -1,11 +1,17 @@
 from django.urls import path
 
+from .cooking_views import CookingStockView
 from .availability_views import AvailabilityView
 from .discovery import FilterOptions
 from .views import RecipeCollection, RecipeDetail, RecipeList, RecipeNutrition, ScaleRecipe
 from .personal import Activity, Cook, Favorites, History, HistoryItem, Statistics
 
 urlpatterns = [
+    path("<uuid:pk>/cook/preview/", CookingStockView.as_view()),
+    path("<uuid:pk>/cook/confirm/", CookingStockView.as_view(confirm=True)),
+    path("cooking-history/<uuid:pk>/stock/preview/", CookingStockView.as_view(existing=True)),
+    path("cooking-history/<uuid:pk>/stock/confirm/", CookingStockView.as_view(existing=True, confirm=True)),
+    path("cooking-history/<uuid:pk>/stock/reverse/", CookingStockView.as_view(reverse=True)),
     path("available/", AvailabilityView.as_view(), name="recipes-available"),
     path("<uuid:pk>/availability/", AvailabilityView.as_view(), name="recipe-availability"),
     path("filters/", FilterOptions.as_view(), name="recipe-filters"),

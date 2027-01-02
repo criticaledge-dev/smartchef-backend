@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ingredients.localization import language
-from .models import CookingEvent, Recipe, RecipeInteraction
+from .models import CookingEvent, CookingReceipt, Recipe, RecipeInteraction
 from .serializers import StrictInput, Summary
 
 
@@ -148,6 +148,9 @@ class EventOutput(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["name"] = instance.snapshot["name_" + self.context["lang"]]
+        operation = getattr(instance, "stock_update", None)
+        data["stock_update_status"] = operation.status if operation else "not_applied"
+        data["stock_update"] = operation.history() if operation else None
         return data
 
 
@@ -161,10 +164,21 @@ class History(generics.ListAPIView):
     serializer_class = EventOutput
 
     def get_queryset(self):
-        return CookingEvent.objects.filter(user=self.request.user)
+        return CookingEvent.objects.filter(user=self.request.user).select_related("stock_update")
 
     def get_serializer_context(self):
         return {**super().get_serializer_context(), "lang": language(self.request)}
+
+
+def lock_cooking_owner(user):
+    # Serialize retries without blocking the FK checks of a concurrent lot writer.
+    get_user_model().objects.select_for_update(no_key=True).get(pk=user.pk)
+
+
+def recipe_snapshot(recipe):
+    return {field: getattr(recipe, field) for field in (
+        "name_tr", "name_en", "default_servings", "prep_minutes", "cook_minutes", "difficulty", "is_system"
+    )}
 
 
 class Cook(History):
@@ -176,7 +190,9 @@ class Cook(History):
         if key is not None:
             if not key.strip() or len(key) > 128:
                 raise ValidationError({"detail": "Invalid Idempotency-Key."})
-            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            lock_cooking_owner(request.user)
+            if CookingReceipt.objects.filter(user=request.user, key=key).exists():
+                raise Conflict()
         recipe = get_object_or_404(accessible(request.user).select_for_update(), pk=pk)
         serializer = EventInput(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -188,9 +204,7 @@ class Cook(History):
                 if previous.fingerprint != digest:
                     raise Conflict()
                 return Response(self.get_serializer(previous).data)
-        snapshot = {field: getattr(recipe, field) for field in (
-            "name_tr", "name_en", "default_servings", "prep_minutes", "cook_minutes", "difficulty", "is_system"
-        )}
+        snapshot = recipe_snapshot(recipe)
         values.setdefault("cooked_at", timezone.now())
         event = CookingEvent.objects.create(user=request.user, recipe=recipe, snapshot=snapshot,
                                             request_key=key, fingerprint=digest, **values)
@@ -203,7 +217,7 @@ class HistoryItem(History):
     def get_object(self):
         rows = self.get_queryset()
         if self.request.method in ("PATCH", "DELETE"):
-            rows = rows.select_for_update()
+            rows = rows.select_for_update(of=("self",))
         return get_object_or_404(rows, pk=self.kwargs["pk"])
 
     def get(self, request, pk):
@@ -242,5 +256,5 @@ class Statistics(APIView):
         best = rows.filter(my_rating__isnull=False).order_by("-my_rating", "pk")
         result["most_cooked"] = Summary(frequent[:5], many=True, context=context).data
         result["highest_rated"] = Summary(best[:5], many=True, context=context).data
-        result["recent"] = EventOutput(events[:5], many=True, context=context).data
+        result["recent"] = EventOutput(events.select_related("stock_update")[:5], many=True, context=context).data
         return Response(result)

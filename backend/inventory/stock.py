@@ -3,13 +3,14 @@ from decimal import Decimal, localcontext
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from ingredients.models import Ingredient
 
 from .conversion import CALCULATION_PRECISION, converted, stored, system_for
 from .models import InventorySource, MovementSource, InventoryItem, MovementType as Kind, StockMovement
-from .reminders import invalidate
+from .reminders import invalidate, invalidate_depleted
 from .serializers import ItemInput, check_ingredients
 
 
@@ -156,3 +157,33 @@ def record(user, pk, params):
     if kind == Kind.MEASUREMENT:
         operation = Kind.MEASUREMENT
     return write_balance(item, state, operation, conversion=info, **details)
+
+
+@transaction.atomic
+def post_cooking(user, event_id, changes, *, reverse=False):
+    """All lot locks are already held. Append one ledger entry per lot."""
+    movements, lots, depleted = [], [], []
+    seen = set()
+    for lot, quantity, evidence in changes:
+        if lot.user_id != user.pk or lot.pk in seen or quantity <= 0 or lot.quantity is None:
+            raise ValidationError("Invalid cooking balance.")
+        seen.add(lot.pk)
+        previous = balance(lot)
+        target = lot.quantity + quantity if reverse else lot.quantity - quantity
+        lot.quantity = stored(target, evidence)
+        if lot.quantity != target:
+            raise ValidationError("The cooking balance must be exact.")
+        lot.updated_at = timezone.now()
+        kind = Kind.ADJUSTMENT if reverse else Kind.CONSUMPTION
+        movement = entry(lot, kind, previous, amount=(quantity, lot.unit, lot.unit_system),
+                         conversion=dict(evidence, cooking_event_id=str(event_id), reversal=reverse))
+        movement.source = MovementSource.COOKING
+        lots.append(lot)
+        movements.append(movement)
+        if lot.quantity == 0:
+            depleted.append(lot.pk)
+    InventoryItem.objects.bulk_update(lots, ["quantity", "updated_at"])
+    StockMovement.objects.bulk_create(movements)
+    if depleted:
+        invalidate_depleted(user, depleted)
+    return movements

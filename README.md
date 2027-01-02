@@ -1250,3 +1250,85 @@ eklemez. Bilinmeyen alımın aktarımı için önce miktarı ve birimi girin.
 bilmiyorsanız son üç alanı atlayın. Her satır yeni bir parti açar. 600 g alımdan
 200 g aktarınca `transferable_quantity` 400 g kalır. Yanıt parti ve stok hareketi
 kimliklerini içerir. Ayrıntılar için [mimari belgeye](docs/architecture.md) bakın.
+
+## Faz 6.6 — Pişirme ve mutfak stoğu
+
+Alışveriş aktarımından gelen partiler dahil tüm işlemler kullanıcının kendi
+envanterine uygulanır. JWT ve `Content-Type: application/json` kullanın.
+Dil için `?lang=tr`, `?lang=en` veya Accept-Language gönderin.
+
+```powershell
+docker compose build api
+docker compose run --rm -T --no-deps api python manage.py migrate recipes
+docker compose up -d --no-deps api
+docker compose exec -T api python manage.py test recipes.test_cooking
+```
+
+### Hangi isteği kullanmalıyım?
+
+Aşağıdaki yolların başına `/api/v1/recipes/` ekleyin. Tüm işlemler POST kullanır.
+
+| İhtiyaç | Yol |
+| --- | --- |
+| Yalnız geçmişe kaydet | `{recipe_id}/cook/` |
+| Yeni kayıt için stok planını gör | `{recipe_id}/cook/preview/` |
+| Yeni kayıt oluştur ve stok düş | `{recipe_id}/cook/confirm/` |
+| Kayıtlı pişirme için önizle | `cooking-history/{event_id}/stock/preview/` |
+| Aynı geçmiş kaydına stok düşümü ekle | `cooking-history/{event_id}/stock/confirm/` |
+| Stok düşümünü düzelt | `cooking-history/{event_id}/stock/reverse/` |
+
+Önizleme örneği. Kimlikleri kendi tarif ve parti kimliklerinizle değiştirin.
+
+```json
+{
+  "servings": 4,
+  "unit_system": "us",
+  "optional_positions": [3],
+  "usage": [
+    {"ingredient_id": 42, "quantity": "200", "unit": "g", "lot_ids": ["<lot-uuid>"]},
+    {"ingredient_id": 57, "skip": true}
+  ]
+}
+```
+
+- Tarifin varsayılanları için `{}` gönderin. Yeni pişirmede 1–20 kişilik istek,
+  profil ve tarif sırası izlenir. Geçmişteki olaya stok eklenirken kayıtlı porsiyon
+  kullanılır. `include_optional:true` ile tüm opsiyonelleri veya `optional_positions`
+  ile belirli satırları seçin.
+- Aynı malzemenin satırları toplanır. `usage` içindeki miktar seçili malzemenin
+  tüm porsiyonlar için gerçekte kullanılan toplamıdır. `lot_ids` listeyi sınırlar,
+  uygun partiler arasında önce son tarihi en yakın olan kullanılır. `skip:true`
+  o malzemeden stok düşmez. Düzeltme yaptığınızda yeniden önizleyin.
+- `ingredients` içinde tarif ihtiyacı, gerçek kullanım hedefi, mevcut, düşülebilen
+  ve eksik miktarlar ile tarih uyarıları bulunur. `usage_plan` her partinin önceki
+  ve sonraki bakiyesini kendi biriminde gösterir. Örneğin 500 g partiden 200 g
+  kullanılırsa kalan 300 g'dır. Bilinmeyen miktarda veya doğrulanamayan dönüşümde
+  ilgili parti dışarıda kalır. Son tüketim veya tavsiye edilen tüketim tarihi geçmiş
+  partiler, belirsiz tarihler ve manuel tahminler otomatik plana katılmaz.
+- `compatibility_status`, `restriction_reasons` ve `warnings` alanlarını inceleyin.
+  Kısıt kontrolü seçilen tarif satırlarına dayanır. Miktar düzenlemesi alerjen
+  kanıtını ortadan kaldırmaz. Stok planı güvenli tüketim garantisi vermez.
+
+### Açık onay ve geri alma
+
+Önizleme stok ayırmaz. `can_confirm` doğruysa kullanıcıya düşülecek **partileri ve
+miktarları** gösterin. Eksik malzeme varsa onay sadece planda görülen kısmı düşer.
+Uygun parti yoksa geçmiş kaydı için eski `cook/` yolunu kullanın.
+
+Onay isteğinde aynı gövdeyi, dili ve seçenekleri koruyun. Gövdeye
+`"confirm":true` ve `"preview_token":"<önizlemeden gelen değer>"` ekleyin.
+`Idempotency-Key` başlığında her işlem için benzersiz, en fazla 128 karakterlik
+bir anahtar gönderin. Onay anahtarını yalnız aynı isteğin ağ tekrarında kullanın.
+Önizleme 15 dakika geçerlidir. Değişmiş stok veya süresi dolmuş önizleme için
+409 alınırsa yeni önizleme ve yeni kullanıcı onayı gerekir.
+
+`GET cooking-history/{event_id}/` yanıtındaki `stock_update_status` alanı
+`not_applied`, `applied` veya `reversed` değerini alır. `stock_update` kullanıldığı andaki
+tarif satırlarını, gerçek miktarları, parti ve hareket kimliklerini saklar.
+Geçmişi düzenlemek veya silmek stok hareketi oluşturmaz.
+
+Geri alma için yeni bir `Idempotency-Key` ve yalnız `{"confirm":true}` gönderin.
+Orijinal hareketler korunur. Silinmiş, değişmiş, tarihi geçmiş veya güvenle
+doğrulanamayan parti varsa işlem tüm partiler için 409 ile durur. Silinen bir
+geçmiş kaydında da orijinal olay kimliğiyle geri alma istenebilir. Bu işlem
+envanteri düzeltir. Pişirme sayısını değiştirmez. Kalori ve makro kaydı ayrı tutulur.

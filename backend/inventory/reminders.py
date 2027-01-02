@@ -88,3 +88,9 @@ def generate_for_user(user, *, instant=None):
                                        row.expiration_date_source, row.days_before) not in seen]
     Reminder.objects.bulk_create(pending, batch_size=500)
     return len(pending), discarded
+
+
+
+def invalidate_depleted(user, lot_ids):
+    """Zero-balance branch of invalidate for a batch of locked lots."""
+    Reminder.objects.filter(user=user, item_id__in=lot_ids, read_at=None).delete()

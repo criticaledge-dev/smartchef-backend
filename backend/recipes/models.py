@@ -169,3 +169,35 @@ class CookingEvent(models.Model):
         ]
         indexes = [models.Index(fields=["user", "-cooked_at", "-id"]),
                    models.Index(fields=["user", "recipe", "-cooked_at"])]
+
+
+
+class CookingStock(models.Model):
+    """Persist the actual operation even if the diary entry is later removed."""
+    event_uuid = models.UUIDField(primary_key=True, editable=False)
+    event = models.OneToOneField(CookingEvent, related_name="stock_update", null=True, on_delete=models.SET_NULL)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    snapshot = models.JSONField()
+    applied_at = models.DateTimeField(auto_now_add=True)
+    reversed_at = models.DateTimeField(null=True)
+    corrections = models.JSONField(default=list)
+    movements = models.ManyToManyField("inventory.StockMovement", related_name="cooking_updates")
+
+    @property
+    def status(self):
+        return "reversed" if self.reversed_at else "applied"
+
+    def history(self):
+        return dict(status=self.status, applied_at=self.applied_at, reversed_at=self.reversed_at,
+                    corrections=self.corrections, **self.snapshot)
+
+
+class CookingReceipt(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    key = models.CharField(max_length=128)
+    fingerprint = models.CharField(max_length=64)
+    result = models.JSONField()
+    status_code = models.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="unique_cooking_stock_key")]

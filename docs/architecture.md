@@ -383,3 +383,55 @@ yerelleştirilmiş adları bellekte sıralar. Kategori grupları sayfa kapsamın
 Eşzamanlılık testleri ayrı PostgreSQL bağlantılarıyla aynı anahtarın tekrarını,
 farklı anahtarların aynı bakiyeyi kullanmasını ve satın alma ile aktarımın
 çakışmasını denetler.
+
+## Faz 6.6 — Pişirme kaydı ve stok hareketleri
+
+**Önizleme.** `recipes/cooking_plan.py` tarifi ve kanıtlarını toplu okur.
+Porsiyon ve opsiyonel satır seçimi için ölçekleme, miktar birleştirme için
+availability, uyarılar için compatibility servisini kullanır. İstekteki gerçek
+miktar yalnız bu stok işlemi içindir. Tarif ve yiyecek tüketim kayıtları değişmez.
+
+Her malzeme kimliği için tek ihtiyaç ve parti kümesi vardır. Kullanıcının yerel
+günü ve Faz 6.3 tarih kuralları uygulanır. Önce etiketteki tarihi yakın olan,
+sonra ekleme zamanı, ardından UUID sırası izlenir. Kullanıcı seçimi uygun olan
+partileri daraltabilir. İnceleme gerektiren bir partiyi uygun hale getiremez.
+Kalan ihtiyaç, partinin ölçüsüne kanıtlı stok servisiyle çevrilir. Kısmi düşüm
+partinin altı ondalık hassasiyetine aşağı yuvarlanır. Kalan açık görünür tutulur.
+Farklı standartlarda çevrim kanıtı ve gerçek parti birimi geçmişe yazılır.
+
+**Onay.** Önizlemenin imzalı özeti kullanıcıyı, tarifi, varsa pişirme olayını,
+girdileri, tarihi, stok sürümlerini, uyarıları ve kullanım planını bağlar.
+Önizleme kalıcı işlem kaydı oluşturmaz. Onayda aynı hesap kilit altında tekrarlanır.
+Sürüm veya kullanım planı değişirse istemciye 409 döner.
+
+PostgreSQL işleminde kullanıcı satırı, varsa geçmiş kaydı, tarif ve parti
+satırları kilitlenir. Kullanıcıdaki `FOR NO KEY UPDATE` kilidi aynı kullanıcının
+tekrar isteklerini sıraya koyarken manuel stok yazıcılarının kullanıcı yabancı
+anahtarı için aldığı `KEY SHARE` kilidiyle uyumludur. Parti kilitleri PK sırasında,
+kullanım planı tarih sırasında alınır. Alışveriş aktarımında da aynı kullanıcı
+kilidi sınıfı kullanılır. Manuel güncelleme ile çakışan onay güncel bakiyeyi görür.
+
+`inventory.stock.post_cooking` her partiye bir kez uygular, bakiyeyi doğrular
+ve toplu yazımla her parti için `cooking` kaynaklı bir tüketim hareketi ekler.
+Tükenen partilerin okunmamış hatırlatmaları aynı işlemde temizlenir. Geri yüklenen
+uygun partiler normal hatırlatma üretiminde tekrar değerlendirilir. Olay, bakiyeler,
+hareketler, hatırlatma değişiklikleri, bağlantılar ve tekrar yanıtı birlikte kaydedilir
+veya birlikte geri alınır. Hiçbir beslenme günlüğü yazıcısı çağrılmaz.
+
+**Geçmiş ve düzeltme.** `CookingStock` asıl olayın UUID'siyle benzersizdir.
+Silmede olay bağlantısı boşalır. Kullanıcı kapsamındaki işlem özeti ve hareket
+bağlantıları korunur. Özet satırları onay anındaki tarife aittir. Daha eski bir
+geçmiş kaydına ilk kez stok eklerken tarifin güncel ve erişilebilir sürümü
+önizlenir. Geçmiş ve istatistik sorguları işlem özetini tek sorguda ilişkilendirir.
+
+`CookingReceipt` kullanıcı ve anahtar çiftini benzersiz tutar. Aynı yol ve aynı
+gövde ilk yanıtı tekrarlar. Farklı içerik aynı anahtarla 409 üretir. Eski
+`cook/` anahtarlarıyla çakışmalar iki yönde kontrol edilir. Bir olaya ikinci
+stok işlemi uygulanamaz. Aynı olay için onay ve düzeltme farklı anahtarlar alır.
+
+Geri almada ilk düşümün parti kimliği, malzemesi, birimi, standardı, son bakiyesi,
+güncelleme zamanı, aktiflik durumu ve güncel tarihi denetlenir. Her parti
+doğrulanana kadar yazma yapılmaz. Asıl hareketlere dokunulmadan her biri için
+`adjustment` türünde, kaynak hareket kimliğini taşıyan yeni bir düzeltme eklenir.
+Çakışmada `lots` alanı sorunlu partileri ve nedenlerini verir. Bu işlem stok
+muhasebesine özgüdür. Geçmiş ve pişirme istatistikleri bağımsız kalır.

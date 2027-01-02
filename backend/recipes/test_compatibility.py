@@ -75,6 +75,21 @@ class CompatibilityTests(APITestCase):
         self.p.allergies.add("soy")
         self.check_result("incompatible")
 
+    def test_cooking_preview_allergy(self):
+        from inventory.models import InventoryItem
+        from profiles.models import KitchenPreferences
+
+        self.p.allergies.add("milk")
+        KitchenPreferences.objects.create(user=self.user, cooking_skill="beginner", equipment_known=True)
+        line = self.add("171284")
+        InventoryItem.objects.create(ingredient=line.ingredient, user=self.user, quantity=1000, unit="g",
+                                     expiration_type="use_by", expiration_date_source="product_label",
+                                     expiration_date=timezone.localdate() + timezone.timedelta(days=3))
+        response = self.client.post(self.url.replace("compatibility/", "cook/preview/"), {}, format="json")
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(response.json()["compatibility_status"], "incompatible")
+        self.assertTrue(response.json()["restriction_reasons"])
+
     def test_availability_blocks_milk_despite_stock(self):
         from inventory.models import InventoryItem
         from profiles.models import KitchenPreferences

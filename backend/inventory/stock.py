@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError
 from ingredients.models import Ingredient
 
 from .conversion import CALCULATION_PRECISION, converted, stored, system_for
-from .models import InventoryItem, MovementType as Kind, StockMovement
+from .models import InventorySource, MovementSource, InventoryItem, MovementType as Kind, StockMovement
 from .reminders import invalidate
 from .serializers import ItemInput, check_ingredients
 
@@ -43,7 +43,14 @@ def add_items(user, inputs):
     rows = InventoryItem.objects.bulk_create([InventoryItem(user=user, **row) for row in inputs])
     for item in rows:
         item.ingredient = foods[item.ingredient_id]
-    StockMovement.objects.bulk_create([entry(item, Kind.INITIAL) for item in rows])
+    movements = []
+    for item in rows:
+        purchase = item.source == InventorySource.SHOPPING_LIST
+        movement = entry(item, Kind.PURCHASE if purchase else Kind.INITIAL)
+        if purchase:
+            movement.source = MovementSource.SHOPPING_LIST
+        movements.append(movement)
+    StockMovement.objects.bulk_create(movements)
     return rows
 
 

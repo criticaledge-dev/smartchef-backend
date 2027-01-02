@@ -330,3 +330,56 @@ Tarif satırındaki özel gram değeri başka bir partiye uygulanmaz.
   korunur. SQL sayısı sabit kalsa da adayların ve parti ayrıntılarının bellekte
   değerlendirilmesi katalog büyüdükçe süre ve bellek maliyeti yaratır.
   Testler izole Django veritabanında 1 ve 1.000 tarifi karşılaştırır.
+
+## Faz 6.5 — Alışveriş listesi ve stok aktarımı
+
+`shopping` kullanıcıya ait listeyi, kalemleri, satın alınan miktarın aktarımlarını
+ve yinelenen isteklere verilen yanıtları saklar. Tarif ve eşik seçimleri, bugün
+stokla tamamen karşılanan malzemelerin de yarın yeniden hesaplanmasını sağlar.
+Kalemin tariflerle çoktan çoğa ilişkisi ve eşik bağlantısı vardır. Hesaplama
+anındaki tarif kimlikleri, satırlar, miktarlar ve porsiyonlar ayrıca saklanır.
+
+### İhtiyaç hesabı
+
+1. Görünür ve aktif tariflerin satırlarını toplu yükle. Tarif başına istekteki
+   porsiyonu, yoksa profili ve ardından tarif varsayılanını kullan. Opsiyonel
+   satırları besin ve uyumluluk değerlendirmesiyle aynı seçimden al.
+2. Seçilen satırları malzeme kimliği ve doğrulanmış ortak birime göre grupla.
+   Kütleyi gram, hacmi mililitre cinsinden göster. Malzemeye özel dönüşüm
+   kanıtı yoksa farklı boyutları ayrı tut. Benzer adlar eşleşme nedeni değildir.
+3. Kullanıcının yerel gününde envanter ve tarih servisinin otomatik öneriye
+   uygun bulduğu aktif partileri bir kez say. Süresi geçmiş, elle tahmin edilmiş
+   veya kontrol bekleyen tarihleri ayrı göster. Belirsiz ölçü açığı değiştirebiliyorsa
+   kesin miktar üretme. Bilinen yeterli stok varsa ek alım gerekmez.
+4. R tarif toplamı, M minimum eşik, S tarih kontrolünden geçen stok olsun.
+   Alınacak miktar `max(0, max(R, M) − S)` olur. Eşik aynı anda sağlanacak
+   ikinci hedeftir. Pişirme sonrasına ayrılmış bir rezerv oluşturmaz.
+   Toplamı Decimal ile hesapla, yalnız son açığı altı ondalığa yukarı yuvarla.
+5. Önizleme kalem üretmez. Onayda kaynak seçimini ve kalemleri aynı işlemde
+   güncelle. Tarif kimliğinde tekrar aynı seçimi değiştirir. Manuel satırlar
+   bağımsızdır. Notu veya satın alma bilgisi olan eski kalemler korunur.
+   Yenilemede aktarılan tutar tarihsel satın alma hedefine geri eklenir.
+   Böylece hem mevcut partide hem de bekleyen satın almada ikinci kez düşülmez.
+   Aktarılmış ama tarih incelemesi bekleyen partiler otomatik stoktan düşülmez.
+
+### İşlem sınırları
+
+Her yazma işlemi sahiplik denetiminden geçer. Liste satırı, aynı listedeki
+işlemleri sıraya koyar. Anahtarlı istekte önce kullanıcı kilitlenir. İstek özeti
+yöntemi, yolu ve gövdeyi kapsar. Kullanıcı ve anahtar çifti benzersizdir.
+Aynı isteğin tekrarı saklanan yanıtı döndürür. Yeni bir anahtarla yapılan
+istekte güncel aktarılabilir bakiye yeniden kontrol edilir.
+
+Aktarım sırasında kalemler kilitlenir. Bir istekte aynı ürün birden fazla partiye
+ayrılabilir. Her satırdan sonra kalem biriminde kalan bakiye azalır. Kesin olarak
+temsil edilemeyen dönüşümler ve bakiye aşımı reddedilir. Envanter servisi yeni
+partileri ve alış hareketlerini `shopping_list` kaynağıyla oluşturur.
+`Transfer` özgün kalem birimindeki tutarı hareketle ilişkilendirir. Herhangi bir
+hata parti, hareket, bakiye, aktarım ve tekrar kaydını birlikte geri alır.
+
+Silme, listeyi veya kalemi normal sorgulardan gizler. Satın alma bilgileri ve
+stok hareketleri korunur. Kategori ve çeviriler toplu alınır. İsim sıralaması
+yerelleştirilmiş adları bellekte sıralar. Kategori grupları sayfa kapsamındadır.
+Eşzamanlılık testleri ayrı PostgreSQL bağlantılarıyla aynı anahtarın tekrarını,
+farklı anahtarların aynı bakiyeyi kullanmasını ve satın alma ile aktarımın
+çakışmasını denetler.

@@ -1160,3 +1160,93 @@ alt sınırdır. `date_eligible` tarih kontrolünü geçen partilerle hesabı te
 `usage_plan` uygun partilerden karşılanabilen kısmı gösterir.
 `eligible_for_auto_recommendation` ayrıca kesin kullanıcı kısıtlarını dikkate alır.
 Bu istekler stok miktarını değiştirmez ve tüketim kaydı oluşturmaz.
+
+## Faz 6.5 — Akıllı alışveriş listesi
+
+Django API imajını güncelleyin ve yalnız alışveriş migration'ını uygulayın.
+
+```powershell
+docker compose build api
+docker compose run --rm -T --no-deps api python manage.py migrate shopping
+docker compose up -d --no-deps api
+docker compose exec -T api python manage.py test shopping
+```
+
+### Listeler ve kalemler
+
+Tüm isteklerde `Authorization: Bearer <access>` kullanılır. Kök adres
+`/api/v1/shopping/lists/`. Aşağıdaki göreli yollar liste UUID'siyle başlar.
+
+| İstek | Kullanım |
+| --- | --- |
+| GET, POST kök adres | Listeleri getir veya `{"name":"Hafta sonu","description":"İki kişi"}` ile oluştur. |
+| GET, PATCH, DELETE `{id}/` | Ayrıntı, ad/açıklama/durum güncelleme veya geçmişi koruyarak kaldırma. |
+| GET, POST `{id}/items/` | Kalemleri sayfala veya elle kalem ekle. |
+| PATCH, DELETE `{id}/items/{item_id}/` | Notu, ihtiyacı veya satın almayı düzenle, kalemi kaldır. |
+| POST `{id}/from-recipes/` | Seçili tariflerin ortak ihtiyacını hesapla. |
+| POST `{id}/from-low-stock/` | Kullanıcının minimum stok hedeflerini hesaba kat. |
+| POST `{id}/transfer/` | Satın alınan miktarın tamamını veya bir bölümünü yeni stok partilerine aktar. |
+
+`active` düzenlenebilir. `completed` listesinde satın alınmış ürünler aktarılabilir.
+`archived` listesini düzenlemek için tekrar `active` yapın. Durum değişikliği stok yazmaz.
+`lang=tr|en` veya Accept-Language adları yerelleştirir. `page` ve `page_size` (1–100)
+ile sayfalayın. Listelerde `status`, `search`, `ordering=-updated_at`, kalemlerde
+`source`, `checked`, `category`, `search`, `ordering=name` ve `group_by=category`
+desteklenir. Gruplar geçerli sayfadaki kalemleri içerir.
+
+Manuel örnek: `{"ingredient_id":42,"required_quantity":"500","unit":"g","merge":true}`.
+Örnek kimlikleri katalogdan seçin. Bilinmeyen ihtiyaç için miktarı atlayın veya
+`null` gönderin. `merge` yalnız aynı not ve kimliğe sahip, satın alınmamış, miktarı
+bilinen uyumlu manuel satırları birleştirir. Ölçü standardı belirsizse `unit_system`
+gönderin. `note` kullanıcıya özeldir.
+
+### Önizleme, yenileme ve onay
+
+Üç hesaplama/aktarım isteği varsayılan olarak önizlemedir. Yazmak için aynı
+isteği `"confirm":true` ile gönderin. Önizlemenin `preview_token` değerini gönderirseniz
+değişen sonuç veya liste sürümü için 409 alırsınız. Yeniden önizleyin.
+Yazma isteklerinde `Idempotency-Key` kullanabilirsiniz. Onaylı stok aktarımında
+zorunludur. Her yeni işlem için ayrı anahtar, ağ tekrarı için aynı anahtar ve
+aynı gövdeyi kullanın. Anahtarı farklı veriyle kullanmak 409 döndürür.
+
+```json
+{
+  "recipes": [
+    {"recipe_id":"<uuid-a>", "servings":2, "optional_positions":[3], "unit_system":"tr"},
+    {"recipe_id":"<uuid-b>", "servings":4, "include_optional":true}
+  ]
+}
+```
+
+Tarifler kimlikleriyle güncellenir. `replace:true` seçimi değiştirir.
+`from-low-stock/` için `{}` tüm güncel eşikleri, `{"ingredient_ids":[42]}`
+belirli eşikleri seçer. `ingredient_ids:[]` eşik seçimini temizler. Her iki işlem
+de listenin tüm otomatik kaynaklarını birlikte hesaplar. `calculation` tarif
+satırlarını, eşiği, kullanılabilir stoku ve kontrol gereken partileri gösterir.
+İhtiyaç, tariflerin toplamı ve minimum stoktan büyük olanı esas alır. 300 g ve
+400 g ihtiyaç, 600 g eşik ve 200 g kullanılabilir stok için sonuç 500 g'dır.
+`required_quantity:null` ise belirsiz miktarı veya birimi kontrol edin.
+`compatibility` kullanıcı kısıtlarını bildirir.
+
+### Satın alma ve envanter
+
+`PATCH` ile `{"purchased_quantity":"600"}` toplam satın alınan miktarı ayarlar.
+1.000 g ihtiyaçta `pending_quantity` 400 g olur. `checked:true` ölçülü kalemin
+tam alımını, `checked:false` aktarım öncesi geri almayı sağlar. İşaretleme stok
+eklemez. Bilinmeyen alımın aktarımı için önce miktarı ve birimi girin.
+
+```json
+{
+  "items": [{
+    "item_id":"<item-uuid>", "quantity":"200", "unit":"g",
+    "storage_location":"pantry", "purchased_date":"2026-12-28",
+    "expiration_type":"best_before", "expiration_date":"2027-05-01",
+    "expiration_date_source":"product_label"
+  }]
+}
+```
+
+Örnekteki tarih ve türü kendi ürün etiketinizle değiştirin. Tarih bilgilerini
+bilmiyorsanız son üç alanı atlayın. Her satır yeni bir parti açar. 600 g alımdan
+200 g aktarınca `transferable_quantity` 400 g kalır. Yanıt parti ve stok hareketi
+kimliklerini içerir. Ayrıntılar için [mimari belgeye](docs/architecture.md) bakın.
